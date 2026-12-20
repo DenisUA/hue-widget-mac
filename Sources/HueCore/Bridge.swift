@@ -1,0 +1,206 @@
+import Foundation
+import Security
+import CryptoKit
+import Darwin
+
+public struct Pairing: Codable, Sendable {
+    public let host: String
+    let key: String
+    let fingerprint: Data
+
+    public static func validHost(_ string: String) -> Bool {
+        var address = in_addr()
+        guard string.utf8.count <= 15, !string.utf8.contains(0),
+              inet_pton(AF_INET, string, &address) == 1 else { return false }
+        let octets = string.split(separator: ".").compactMap { Int($0) }
+        guard octets.count == 4 else { return false }
+        return octets[0] == 10 || (octets[0] == 192 && octets[1] == 168)
+            || (octets[0] == 172 && (16...31).contains(octets[1]))
+    }
+
+    public func moved(to ip: String) throws -> Pairing {
+        guard Self.validHost(ip) else { throw BridgeFailure(message: "Enter a private IPv4 address.") }
+        return Pairing(host: ip, key: key, fingerprint: fingerprint)
+    }
+}
+
+public enum Vault {
+    private static func query() -> [String: Any] {
+        var attributes: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "HueWidget.localBridge",
+            kSecAttrAccount as String: "primary"
+        ]
+        if let group = Bundle.main.object(forInfoDictionaryKey: "HueAccessGroup") as? String,
+           !group.isEmpty {
+            attributes[kSecUseDataProtectionKeychain as String] = true
+            attributes[kSecAttrAccessGroup as String] = group
+        }
+        return attributes
+    }
+
+    private static func check(_ status: OSStatus) throws {
+        if status != errSecSuccess {
+            throw BridgeFailure(message: "Keychain error \(status). Check signing and Keychain Sharing.")
+        }
+    }
+
+    public static func read() throws -> Pairing? {
+        var q = query()
+        q[kSecReturnData as String] = true
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(q as CFDictionary, &result)
+        if status == errSecItemNotFound { return nil }
+        try check(status)
+        guard let data = result as? Data else { return nil }
+        return try JSONDecoder().decode(Pairing.self, from: data)
+    }
+
+    public static func save(_ pairing: Pairing) throws {
+        let q = query()
+        let values: [String: Any] = [
+            kSecValueData as String: try JSONEncoder().encode(pairing),
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        ]
+        let status = SecItemUpdate(q as CFDictionary, values as CFDictionary)
+        if status == errSecItemNotFound {
+            try check(SecItemAdd(q.merging(values) { _, new in new } as CFDictionary, nil))
+        } else { try check(status) }
+    }
+
+    public static func clear() throws {
+        let result = SecItemDelete(query() as CFDictionary)
+        if result != errSecItemNotFound { try check(result) }
+    }
+}
+
+// A new, ephemeral session for each pairing. The only unpinned request is the
+// button-authorized POST /api. It never includes an existing application key.
+private final class BridgeTrust: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    let host: String
+    private let lock = NSLock()
+    private var pin: Data?
+    var fingerprint: Data? { lock.withLock { pin } }
+
+    init(host: String, pin: Data?) {
+        self.host = host
+        self.pin = pin
+    }
+
+    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
+                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        let space = challenge.protectionSpace
+        guard space.host == host, space.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+              let trust = space.serverTrust,
+              let certificate = (SecTrustCopyCertificateChain(trust) as? [SecCertificate])?.first else {
+            completionHandler(.cancelAuthenticationChallenge, nil)
+            return
+        }
+        let digest = Data(SHA256.hash(data: SecCertificateCopyData(certificate) as Data))
+        let matches = lock.withLock {
+            if pin == nil { pin = digest }
+            return pin == digest
+        }
+        if matches { completionHandler(.useCredential, URLCredential(trust: trust)) }
+        else { completionHandler(.cancelAuthenticationChallenge, nil) }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
+public final class Bridge: Sendable {
+    private let trust: BridgeTrust
+    private let session: URLSession
+    private let key: String?
+
+    private init(ip: String, key: String?, pin: Data?) throws {
+        guard Pairing.validHost(ip) else { throw BridgeFailure(message: "Enter a private IPv4 address.") }
+        self.key = key
+        let delegate = BridgeTrust(host: ip, pin: pin)
+        trust = delegate
+        let config = URLSessionConfiguration.ephemeral
+        config.httpShouldSetCookies = false
+        config.urlCredentialStorage = nil
+        config.urlCache = nil
+        config.timeoutIntervalForRequest = 6
+        config.tlsMinimumSupportedProtocolVersion = .TLSv12
+        session = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
+    }
+
+    public convenience init(_ pairing: Pairing) throws {
+        try self.init(ip: pairing.host, key: pairing.key, pin: pairing.fingerprint)
+    }
+
+    deinit { session.invalidateAndCancel() }
+
+    private func request(_ path: String, method: String = "GET", body: Data? = nil) -> URLRequest {
+        var req = URLRequest(url: URL(string: "https://\(trust.host)\(path)")!)
+        req.httpMethod = method
+        if let key { req.setValue(key, forHTTPHeaderField: "hue-application-key") }
+        if let body {
+            req.httpBody = body
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        return req
+    }
+
+    private func validate(_ response: URLResponse) throws {
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            throw BridgeFailure(message: code == 403 ? "Bridge access revoked. Pair again." : "Bridge HTTP error \(code).")
+        }
+    }
+
+    private func fetch(_ req: URLRequest) async throws -> Data {
+        let (data, response) = try await session.data(for: req)
+        try validate(response)
+        return data
+    }
+
+    public static func pair(ip: String) async throws -> Pairing {
+        struct Answer: Decodable {
+            struct Registration: Decodable { let username: String }
+            struct Failure: Decodable { let description: String?; let type: Int? }
+            let success: Registration?
+            let error: Failure?
+        }
+        let bridge = try Bridge(ip: ip, key: nil, pin: nil)
+        let body = Data(#"{"devicetype":"huewidget#mac"}"#.utf8)
+        let result = try await bridge.fetch(bridge.request("/api", method: "POST", body: body))
+        let answer = try JSONDecoder().decode([Answer].self, from: result).first
+        guard let key = answer?.success?.username, !key.isEmpty, let pin = bridge.trust.fingerprint else {
+            if answer?.error?.type == 101 { throw BridgeFailure(message: "Press the bridge button first, then click Pair.") }
+            throw BridgeFailure(message: answer?.error?.description ?? "Pairing failed. Check the bridge address.")
+        }
+        return Pairing(host: ip, key: key, fingerprint: pin)
+    }
+
+    public func rooms() async throws -> [Room] {
+        async let rooms = fetch(request("/clip/v2/resource/room"))
+        async let lights = fetch(request("/clip/v2/resource/light"))
+        return try await Rooms.decode(rooms: rooms, lights: lights)
+    }
+
+    public func set(_ group: String, _ command: RoomCommand) async throws {
+        struct Acknowledgement: Decodable {}
+        guard UUID(uuidString: group) != nil else { throw BridgeFailure(message: "Invalid room group.") }
+        let data = try await fetch(request("/clip/v2/resource/grouped_light/\(group)", method: "PUT", body: command.body))
+        _ = try JSONDecoder().decode(HueReply<Acknowledgement>.self, from: data).checked()
+    }
+
+    public func listen(_ changed: @escaping @Sendable () async -> Void) async throws {
+        var req = request("/eventstream/clip/v2")
+        req.timeoutInterval = 120
+        req.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        let (bytes, response) = try await session.bytes(for: req)
+        try validate(response)
+        for try await line in bytes.lines {
+            try Task.checkCancellation()
+            if line.hasPrefix("data:") { await changed() }
+        }
+    }
+}

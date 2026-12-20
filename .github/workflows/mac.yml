@@ -1,0 +1,19 @@
+name: macOS
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test Hue API and room mapping
+        run: swift test
+      - name: Build the app and its Notification Center extension
+        run: |
+          xcodebuild -project HueWidget.xcodeproj -scheme HueWidget -configuration Release \
+            -destination 'platform=macOS' -derivedDataPath .build/Xcode CODE_SIGNING_ALLOWED=NO build
+          test -d .build/Xcode/Build/Products/Release/HueWidget.app/Contents/PlugIns/HueRooms.appex

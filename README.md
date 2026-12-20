@@ -1,0 +1,30 @@
+# Hue Widget for Mac
+
+Control the rooms on a square Philips Hue Bridge from macOS Notification Center. The companion menu bar app adds continuous dimming. This independent project uses SwiftUI, WidgetKit, App Intents, AppKit and the local Hue API v2.
+
+**Development build.** Signed installation, macOS 27.2 behavior and physical bridge control still need hardware testing. [Install locally](INSTALL.md) · [Roadmap](TODO.md) · [Changes](CHANGELOG.md) · [MIT](LICENSE)
+
+## How to use it
+
+| Action | Result |
+| --- | --- |
+| Open Notification Center | See two rooms in a medium widget or four in a large one. |
+| Click the track | Choose 0%, 10%, 20% and so on through 100%. The left end turns the room off. |
+| Click the switch | Toggle the entire room. Power on leaves brightness selection to Hue. |
+| Click the name or icon | Open a floating panel at the right edge with the selected room in view. Drag continuously to set any whole percentage. |
+| Right-click the widget and choose Edit Widget | Select a different page. Add more widgets to see multiple pages together. |
+| Right-click the menu bar bulb | Open settings for bridge pairing, changing IP address and launch at login. |
+
+The system widget uses buttons along a single track. [WidgetKit interaction](https://developer.apple.com/documentation/widgetkit/adding-interactivity-to-widgets-and-live-activities) does not provide the continuous drag gesture a normal app receives. macOS controls widget refresh times, appearance overrides and the widget context menu.
+
+## What the cards show
+
+Room names and membership come from Hue. Rooms are sorted by name. A lit room displays the mean brightness of its active lamps. A color gradient uses the points returned by the bridge in lamp order, with support for mirrored palettes. White lights use an approximation of their color temperature. An off room keeps its palette for the next switch-on and shows a neutral background.
+
+The gradient represents reported color stops. Screen gamut, lamp output, dynamic effects and the proprietary Hue app rendering can differ. The widget never writes scene colors when dimming. The companion listens for bridge events while running and asks WidgetKit for updates. Click a room name for a fresh reading in the panel.
+
+## Privacy
+
+No analytics, third-party packages or cloud service in the app. Discovery uses Bonjour. Credentials are stored locally in Keychain. The app uses private IPv4 addresses, rejects HTTP redirects and pins the bridge certificate on first pairing. Pair on a trusted network after checking the bridge IP. Use a home VPN away from home. See [installation and security notes](INSTALL.md).
+
+Philips Hue is a trademark of its respective owner. This project is unaffiliated with Signify.

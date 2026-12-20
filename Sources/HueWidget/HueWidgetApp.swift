@@ -1,0 +1,117 @@
+import SwiftUI
+import AppKit
+
+private final class DimmerPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override func cancelOperation(_ sender: Any?) { orderOut(nil) }
+}
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+    let model = Model()
+    private var item: NSStatusItem?
+    private var panel: NSPanel?
+    private var settingsWindow: NSWindow?
+    private var launchURL: URL?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.accessory)
+        model.restore()
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        self.item = item
+        if let button = item.button {
+            button.image = NSImage(systemSymbolName: "lightbulb", accessibilityDescription: "Hue Widget")
+            button.toolTip = "Hue Widget · Right-click for Settings"
+            button.target = self
+            button.action = #selector(clicked)
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        }
+        if let url = launchURL { open(url) }
+        else if !model.paired { settings() }
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard let url = urls.first, url.scheme == "huewidget" else { return }
+        if item == nil { launchURL = url } else { open(url) }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag { settings() }
+        return true
+    }
+
+    private func open(_ url: URL) {
+        if url.host == "panel", model.paired { showPanel(room: url.lastPathComponent) }
+        else { settings() }
+    }
+
+    @objc private func clicked() {
+        let event = NSApp.currentEvent
+        if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true || !model.paired {
+            settings()
+        } else if panel?.isVisible == true {
+            panel?.orderOut(nil)
+        } else {
+            showPanel()
+        }
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow, window === panel else { return }
+        window.orderOut(nil)
+    }
+
+    private func settings() {
+        panel?.orderOut(nil)
+        if settingsWindow == nil {
+            let view = SettingsView(model: model) { [weak self] in
+                self?.settingsWindow?.close()
+                self?.showPanel()
+            }
+            let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+            window.styleMask = [.titled, .closable]
+            window.title = "Hue Widget Settings"
+            window.appearance = NSAppearance(named: .darkAqua)
+            window.isReleasedWhenClosed = false
+            window.center()
+            settingsWindow = window
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    private func showPanel(room: String? = nil) {
+        guard let screen = item?.button?.window?.screen ?? NSScreen.main else { return }
+        model.focus = room
+        model.refresh()
+        let bounds = screen.visibleFrame
+        let width: CGFloat = 378
+        let count = model.rooms.isEmpty ? 4 : model.rooms.count
+        let height = min(bounds.height - 24, CGFloat(count) * 102 + 76)
+        let frame = NSRect(x: bounds.maxX - width - 12, y: bounds.maxY - height - 10,
+                           width: width, height: height)
+        let win = panel ?? DimmerPanel(contentRect: frame, styleMask: [.borderless],
+                                       backing: .buffered, defer: false)
+        win.isReleasedWhenClosed = false
+        win.delegate = self
+        win.isOpaque = false
+        win.backgroundColor = .clear
+        win.hasShadow = true
+        win.appearance = NSAppearance(named: .darkAqua)
+        win.level = .floating
+        win.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+        if panel == nil {
+            win.contentView = NSHostingView(rootView: PanelView(model: model) { [weak self] in self?.settings() })
+            panel = win
+        }
+        win.setFrame(frame, display: true)
+        NSApp.activate(ignoringOtherApps: true)
+        win.makeKeyAndOrderFront(nil)
+    }
+}
+
+@main
+struct HueWidgetApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
+    var body: some Scene { Settings { EmptyView() } }
+}

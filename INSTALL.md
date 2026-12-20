@@ -1,0 +1,51 @@
+# Install on your Mac
+
+## Requirements
+
+- macOS 14 or later, full Xcode 16 or later compatible with your macOS version, and a signing team set up in Xcode → Settings → Accounts. Both app targets need the same team and Keychain Sharing. Availability depends on your provisioning profile.
+- A square Hue Bridge with current firmware and at least one room in Philips Hue. The original round v1 bridge is unsupported.
+- Access from the Mac to the bridge on TCP 443. A DHCP reservation helps when moving between Wi-Fi and VPN.
+
+## Local build
+
+Open Xcode once and finish installing its components. Use the 10-character Apple Developer Team ID in place of YOURTEAMID. Keep the same ID when updating.
+
+```sh
+git clone https://github.com/DenisUA/hue-widget-mac.git
+cd hue-widget-mac
+bash install.sh YOURTEAMID
+```
+
+The installer runs xcodebuild with automatic provisioning, verifies the signed bundle and opens the app in ~/Applications. Xcode may register the two bundle IDs and prepare profiles for your team. No sudo or downloaded executable is needed.
+
+Alternatively, open HueWidget.xcodeproj. Set the project build setting HUE_ID to your own unique reverse-DNS identifier. Select the same signing team under Signing & Capabilities for both HueWidget and HueRooms. Keep the bundle IDs based on HUE_ID so both targets share the same keychain group. Run the HueWidget scheme on My Mac. If signing fails, check the account, profiles and keychain entitlement in both targets.
+
+## Pair and add the widget
+
+1. Allow Local Network access when macOS asks. Settings opens automatically on first launch. Right-click the bulb to reopen it.
+2. Check the discovered bridge address against the Hue app or your router. You can type its private IPv4 address if discovery does not cross VLANs.
+3. On your trusted home network press the physical link button and click **Pair** promptly. Choose **Show Rooms** and verify the cards.
+4. Click the clock → Edit Widgets → search for **Hue Rooms**. Add the large widget. Allow local network access for the widget if prompted.
+5. Click a switch and both ends of the track. Click a room name to drag the dimmer. The system widget accepts individual clicks in 10% steps. Use **Edit Widget** to change its page.
+
+## Away from home
+
+Pair at home first. With the Mac using a phone hotspot, connect WiFiman Desktop to [UniFi Teleport](https://help.ui.com/hc/en-us/articles/5246403561495-UniFi-Gateway-Teleport-VPN) or use another routed home VPN. Allow the VPN subnet to reach the saved bridge IP on TCP 443. Leave the bridge off the public internet. A phone VPN alone may not carry tethered Mac traffic.
+
+Click the bulb to refresh after connecting. If the panel works and the widget still shows old data, allow time for WidgetKit to refresh. Verify that your VPN routes the bridge address, particularly when two networks use the same subnet. This build does not sign into Hue cloud services.
+
+## Maintenance
+
+- Updating an address through **Update IP** preserves the pinned certificate. A replacement bridge or certificate change requires explicit pairing again. Verify the new address and device first.
+- **Forget** removes the local Keychain item. Revoke the application separately on the bridge if needed. Do not paste keys or unredacted bridge responses into issues.
+- To update, quit via the panel context menu, run `git pull --ff-only` in this checkout and repeat the install command. The previous app is moved under .build/Xcode.
+- To remove, disable launch at login, forget the bridge, remove the widget, quit and delete ~/Applications/HueWidget.app.
+
+## Development checks
+
+```sh
+swift test
+xcodebuild -project HueWidget.xcodeproj -scheme HueWidget -configuration Release -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build
+```
+
+The Swift package exercises the core and companion. The Xcode project builds the embedded WidgetKit extension. Unsigned builds are for compilation checks only. Real pairing and the shared Keychain require the signed installation.
