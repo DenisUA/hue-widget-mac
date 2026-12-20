@@ -60,6 +60,10 @@ final class Model: ObservableObject {
     private var scheduledReload: Task<Void, Never>?
 
     func restore() {
+        if UserDefaults.standard.string(forKey: "lastWidgetVersion") != HueWidgetIdentity.version {
+            WidgetCenter.shared.reloadAllTimelines()
+            UserDefaults.standard.set(HueWidgetIdentity.version, forKey: "lastWidgetVersion")
+        }
         do {
             if let pairing = try Vault.read() {
                 connect(try Bridge(pairing), host: pairing.host)
@@ -84,7 +88,7 @@ final class Model: ObservableObject {
             try Vault.save(pairing)
             connect(client, host: ip)
             rooms = initial
-            WidgetCenter.shared.reloadTimelines(ofKind: "HueRooms")
+            WidgetCenter.shared.reloadTimelines(ofKind: HueWidgetIdentity.kind)
         } catch { self.error = error.localizedDescription }
     }
 
@@ -109,7 +113,7 @@ final class Model: ObservableObject {
         do {
             try Vault.clear()
             reset()
-            WidgetCenter.shared.reloadTimelines(ofKind: "HueRooms")
+            WidgetCenter.shared.reloadTimelines(ofKind: HueWidgetIdentity.kind)
         } catch { self.error = error.localizedDescription }
     }
 
@@ -166,7 +170,7 @@ final class Model: ObservableObject {
         scheduledReload = Task {
             try? await Task.sleep(for: .seconds(wait))
             guard !Task.isCancelled else { return }
-            WidgetCenter.shared.reloadTimelines(ofKind: "HueRooms")
+            WidgetCenter.shared.reloadTimelines(ofKind: HueWidgetIdentity.kind)
             lastReload = Date()
             scheduledReload = nil
         }

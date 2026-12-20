@@ -48,6 +48,39 @@ public struct RGB: Equatable, Sendable, Codable {
         }
     }
 
+    /// Render the filtered palette into an opaque, smoothly shaded RGBA image.
+    /// WidgetKit can archive a single image instead of a stack of gradient views.
+    public static func widgetGradientRGBA(_ palette: [RGB], width: Int, height: Int) -> Data {
+        guard width > 0, height > 0 else { return Data() }
+        let stops = softenedGradient(palette)
+        let columns = (0..<width).map { x -> RGB in
+            let position = Double(x) / Double(max(1, width - 1)) * Double(stops.count - 1)
+            let index = Int(position)
+            let a = stops[index], b = stops[min(index + 1, stops.count - 1)]
+            let t = position - Double(index)
+            return RGB(a.red + (b.red - a.red) * t,
+                       a.green + (b.green - a.green) * t,
+                       a.blue + (b.blue - a.blue) * t)
+        }
+        var pixels = [UInt8]()
+        pixels.reserveCapacity(width * height * 4)
+        // Subtle ordered dithering avoids quantization bands in slow transitions.
+        let dither = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
+        for y in 0..<height {
+            let t = Double(y) / Double(max(1, height - 1))
+            let shade = 0.94 - 0.46 * t
+            for (x, color) in columns.enumerated() {
+                let noise = (Double(dither[(y % 4) * 4 + x % 4]) + 0.5) / 16 - 0.5
+                for channel in [color.red, color.green, color.blue] {
+                    let value = channel * shade * 255 + noise
+                    pixels.append(UInt8(min(255, max(0, value.rounded()))))
+                }
+                pixels.append(255)
+            }
+        }
+        return Data(pixels)
+    }
+
     // CIE xyY to linear sRGB (D65). Keep hue when normalizing out-of-gamut values.
     static func chromaticity(x: Double, y: Double) -> RGB? {
         guard x >= 0, y > 0.00001, x + y <= 1.001 else { return nil }

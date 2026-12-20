@@ -1,4 +1,6 @@
 import AppIntents
+import CoreGraphics
+import Foundation
 import WidgetKit
 import SwiftUI
 
@@ -22,7 +24,7 @@ struct ChangeRoom: AppIntent {
         let command: RoomCommand = level < 0 ? .power(true) : .brightness(level)
         try await bridge.set(group, command)
         try? await Task.sleep(for: .milliseconds(450))
-        WidgetCenter.shared.reloadTimelines(ofKind: "HueRooms")
+        WidgetCenter.shared.reloadTimelines(ofKind: HueWidgetIdentity.kind)
         return .result()
     }
 }
@@ -70,8 +72,68 @@ struct Provider: AppIntentTimelineProvider {
     }
 }
 
+// WidgetKit archives view content outside the companion app's process. Give
+// the system widget a self-contained, precomposed color field and its own
+// corner geometry instead of relying on the panel's material/gradient stack.
+struct WidgetCardSurface: View {
+    let room: Room
+    let topEdge: Bool
+    let bottomEdge: Bool
+
+    private var gradientImage: CGImage? {
+        let width = 512, height = 128
+        let pixels = RGB.widgetGradientRGBA(room.palette, width: width, height: height)
+        guard let provider = CGDataProvider(data: pixels as CFData),
+              let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
+                       bytesPerRow: width * 4, space: space,
+                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
+                           .union(.byteOrder32Big),
+                       provider: provider, decode: nil, shouldInterpolate: true,
+                       intent: .defaultIntent)
+    }
+
+    @ViewBuilder
+    private var surface: some View {
+        if room.isOn, let image = gradientImage {
+            Image(decorative: image, scale: 1)
+                .resizable().interpolation(.high)
+                .accessibilityHidden(true)
+        } else {
+            // An inactive card is a small tint of the enclosing system material.
+            Rectangle().fill(Color.primary.opacity(0.055))
+        }
+    }
+
+    private var fallback: some View {
+        surface.clipShape(UnevenRoundedRectangle(
+            topLeadingRadius: topEdge ? 19 : 13,
+            bottomLeadingRadius: bottomEdge ? 19 : 13,
+            bottomTrailingRadius: bottomEdge ? 19 : 13,
+            topTrailingRadius: topEdge ? 19 : 13,
+            style: .continuous))
+    }
+
+    @ViewBuilder
+    var body: some View {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            surface.clipShape(ConcentricRectangle(
+                uniformTopCorners: topEdge ? .concentric(minimum: .fixed(19)) : .fixed(13),
+                uniformBottomCorners: bottomEdge ? .concentric(minimum: .fixed(19)) : .fixed(13)))
+        } else {
+            fallback
+        }
+        #else
+        fallback
+        #endif
+    }
+}
+
 struct WidgetCard: View {
     let room: Room
+    let topEdge: Bool
+    let bottomEdge: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -104,7 +166,7 @@ struct WidgetCard: View {
             .invalidatableContent()
         }
         .padding(.horizontal, 11).padding(.top, 8).padding(.bottom, 3)
-        .background { RoomSurface(room: room) }
+        .background { WidgetCardSurface(room: room, topEdge: topEdge, bottomEdge: bottomEdge) }
     }
 }
 
@@ -123,12 +185,15 @@ struct WidgetContent: View {
                     }.frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ForEach(entry.rooms) { room in
-                        WidgetCard(room: room).frame(height: height)
+                        WidgetCard(room: room,
+                                   topEdge: room.id == entry.rooms.first?.id,
+                                   bottomEdge: entry.rooms.count == count && room.id == entry.rooms.last?.id)
+                            .frame(height: height)
                     }
                 }
             }.padding(8)
         }
-        .containerBackground(.regularMaterial, for: .widget)
+        .containerBackground(.ultraThinMaterial, for: .widget)
         .environment(\.colorScheme, .dark)
     }
 }
@@ -136,11 +201,11 @@ struct WidgetContent: View {
 @main
 struct HueRoomsWidget: Widget {
     var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: "HueRooms", intent: RoomPage.self, provider: Provider()) {
+        AppIntentConfiguration(kind: HueWidgetIdentity.kind, intent: RoomPage.self, provider: Provider()) {
             WidgetContent(entry: $0)
         }
-        .configurationDisplayName("Hue Rooms")
-        .description("Click a brightness level, toggle a room or open its smooth dimmer.")
+        .configurationDisplayName(Text("Hue Rooms \(HueWidgetIdentity.version)"))
+        .description(Text("Version \(HueWidgetIdentity.version). Click a brightness level, toggle a room or open its smooth dimmer."))
         .supportedFamilies([.systemMedium, .systemLarge])
         .contentMarginsDisabled()
     }

@@ -21,7 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         self.item = item
         if let button = item.button {
             button.image = NSImage(systemSymbolName: "lightbulb", accessibilityDescription: "Hue Widget")
-            button.toolTip = "Hue Widget · Right-click for Settings"
+            button.toolTip = "Hue Widget \(HueWidgetIdentity.version) · Right-click for Settings"
             button.target = self
             button.action = #selector(clicked)
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])

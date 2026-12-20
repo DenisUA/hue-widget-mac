@@ -3,6 +3,13 @@ import SwiftUI
 import HueCore
 #endif
 
+// A one-time widget-kind migration prevents WidgetKit from reusing the old
+// development widget's archived timeline. The bundle IDs and Keychain stay put.
+enum HueWidgetIdentity {
+    static let kind = "HueRooms.v2"
+    static let version = "0.1.1"
+}
+
 extension Room {
     var ink: Color {
         guard isOn, !palette.isEmpty else { return .primary }

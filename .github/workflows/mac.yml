@@ -21,3 +21,13 @@ jobs:
           xcodebuild -project HueWidget.xcodeproj -scheme HueWidget -configuration Release \
             -destination 'platform=macOS' -derivedDataPath .build/Xcode CODE_SIGNING_ALLOWED=NO build
           test -d .build/Xcode/Build/Products/Release/HueWidget.app/Contents/PlugIns/HueRooms.appex
+      - name: Verify embedded widget version
+        run: |
+          app=.build/Xcode/Build/Products/Release/HueWidget.app
+          widget="$app/Contents/PlugIns/HueRooms.appex"
+          for key in CFBundleShortVersionString CFBundleVersion; do
+            app_version=$(/usr/libexec/PlistBuddy -c "Print :$key" "$app/Contents/Info.plist")
+            widget_version=$(/usr/libexec/PlistBuddy -c "Print :$key" "$widget/Contents/Info.plist")
+            test "$app_version" = "$widget_version"
+            echo "$key: $widget_version (app and widget)"
+          done

@@ -105,6 +105,28 @@ final class RoomsTests: XCTestCase {
         }
     }
 
+    func testWidgetGradientImageIsOpaqueAndSmooth() {
+        let width = 128, height = 32
+        let pixels = Array(RGB.widgetGradientRGBA([RGB(1, 0.3, 0.2), RGB(0.2, 0.8, 1)],
+                                                  width: width, height: height))
+        XCTAssertEqual(pixels.count, width * height * 4)
+        guard pixels.count == width * height * 4 else { return }
+        func component(_ x: Int, _ y: Int, _ c: Int) -> Int {
+            Int(pixels[(y * width + x) * 4 + c])
+        }
+        XCTAssertGreaterThan(component(0, 0, 0), component(0, 0, 2))
+        XCTAssertGreaterThan(component(width - 1, 0, 2), component(width - 1, 0, 0))
+        XCTAssertGreaterThan(component(0, 0, 0), component(0, height - 1, 0))
+        for y in 0..<height {
+            for x in 0..<width {
+                XCTAssertEqual(component(x, y, 3), 255)
+                if x > 0 {
+                    for c in 0..<3 { XCTAssertLessThanOrEqual(abs(component(x, y, c) - component(x - 1, y, c)), 4) }
+                }
+            }
+        }
+    }
+
     func testBridgeErrors() {
         let error = Data(#"{"errors":[{"description":"not authorized"}],"data":[]}"#.utf8)
         XCTAssertThrowsError(try Rooms.decode(rooms: rooms, lights: error))
