@@ -65,6 +65,46 @@ final class RoomsTests: XCTestCase {
         XCTAssertNil(try fields(.power(true))["dimming"])
     }
 
+    func testSoftGradientForUniformPalette() {
+        let color = RGB(0.9, 0.5, 0.2)
+        XCTAssertEqual(RGB.softenedGradient([]), [.warm, .warm])
+        XCTAssertEqual(RGB.softenedGradient([color]), [color, color])
+        for sample in RGB.softenedGradient([color, color, color]) {
+            XCTAssertEqual(sample.red, color.red, accuracy: 1e-9)
+            XCTAssertEqual(sample.green, color.green, accuracy: 1e-9)
+            XCTAssertEqual(sample.blue, color.blue, accuracy: 1e-9)
+        }
+    }
+
+    func testSoftGradientPreservesBroadColorTransitions() {
+        let warm = RGB(1, 0.3, 0.1)
+        let cool = RGB(0.1, 0.3, 1)
+        let stops = RGB.softenedGradient([warm, cool])
+        XCTAssertEqual(stops.count, 33)
+        XCTAssertGreaterThan(stops[0].red, stops[0].blue)
+        XCTAssertGreaterThan(stops[32].blue, stops[32].red)
+        XCTAssertEqual(stops[16].red, stops[16].blue, accuracy: 1e-9)
+        for (left, right) in zip(stops, stops.dropFirst()) {
+            XCTAssertGreaterThanOrEqual(left.red, right.red)
+            XCTAssertLessThan(left.red - right.red, 0.04)
+            XCTAssertLessThan(right.blue - left.blue, 0.04)
+        }
+    }
+
+    func testSoftGradientDampensNarrowColorStripes() {
+        let red = RGB(1, 0.2, 0.2), yellow = RGB(1, 0.9, 0.1)
+        let striped = (0..<12).map { $0.isMultiple(of: 2) ? red : yellow }
+        let stops = RGB.softenedGradient(striped)
+        let center = stops[8...24].map(\.green)
+        let range = (center.max() ?? 0) - (center.min() ?? 0)
+        XCTAssertLessThan(range, 0.08)
+        for stop in stops {
+            XCTAssertEqual(stop.red, 1, accuracy: 1e-9)
+            XCTAssertTrue((0.2...0.9).contains(stop.green))
+            XCTAssertTrue((0.1...0.2).contains(stop.blue))
+        }
+    }
+
     func testBridgeErrors() {
         let error = Data(#"{"errors":[{"description":"not authorized"}],"data":[]}"#.utf8)
         XCTAssertThrowsError(try Rooms.decode(rooms: rooms, lights: error))

@@ -128,8 +128,8 @@ struct WidgetContent: View {
                 }
             }.padding(8)
         }
+        .containerBackground(.regularMaterial, for: .widget)
         .environment(\.colorScheme, .dark)
-        .containerBackground(for: .widget) { Color(white: 0.115) }
     }
 }
 

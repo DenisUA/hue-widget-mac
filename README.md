@@ -19,7 +19,7 @@ The system widget uses buttons along a single track. [WidgetKit interaction](htt
 
 ## What the cards show
 
-Room names and membership come from Hue. Rooms are sorted by name. A lit room displays the mean brightness of its active lamps. A color gradient uses the points returned by the bridge in lamp order, with support for mirrored palettes. White lights use an approximation of their color temperature. An off room keeps its palette for the next switch-on and shows a neutral background.
+Room names and membership come from Hue. Rooms are sorted by name. A lit room displays the mean brightness of its active lamps. A color gradient uses the points returned by the bridge in lamp order, with support for mirrored palettes. A soft color filter blends nearby stops across the width of each card to avoid narrow bands. White lights use an approximation of their color temperature. An off room keeps its palette for the next switch-on and uses a translucent system fill over native macOS material.
 
 The gradient represents reported color stops. Screen gamut, lamp output, dynamic effects and the proprietary Hue app rendering can differ. The widget never writes scene colors when dimming. The companion listens for bridge events while running and asks WidgetKit for updates. Click a room name for a fresh reading in the panel.
 

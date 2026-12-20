@@ -44,7 +44,8 @@ struct PanelView: View {
         }
         .padding(12).padding(.top, 7)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.ultraThickMaterial, in: RoundedRectangle(cornerRadius: 21))
+        .containerShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
         .contextMenu {
             Button("Settings…", action: settings)
             Button("Refresh") { model.refresh() }

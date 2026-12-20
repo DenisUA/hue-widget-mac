@@ -5,7 +5,7 @@ import HueCore
 
 extension Room {
     var ink: Color {
-        guard isOn, !palette.isEmpty else { return .white }
+        guard isOn, !palette.isEmpty else { return .primary }
         let luma = palette.reduce(0.0) { $0 + 0.213 * $1.red + 0.715 * $1.green + 0.072 * $1.blue }
         return luma / Double(palette.count) > 0.59 ? .black.opacity(0.8) : .white
     }
@@ -35,21 +35,47 @@ extension Room {
 
 struct RoomSurface: View {
     let room: Room
-    var body: some View {
-        let stops = room.palette.map { Color(.sRGB, red: $0.red, green: $0.green, blue: $0.blue) }
+
+    private var surface: some View {
         ZStack {
             if room.isOn {
-                LinearGradient(colors: stops.count > 1 ? stops : stops + stops,
-                               startPoint: .leading, endPoint: .trailing)
-                LinearGradient(colors: [.clear, .black.opacity(0.48)],
-                               startPoint: .top, endPoint: .bottom)
+                let colors = RGB.softenedGradient(room.palette).map {
+                    Color(.sRGB, red: $0.red, green: $0.green, blue: $0.blue)
+                }
+                LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing)
+                // Keep the soft color field visible, with gentle depth towards the dimmer.
+                LinearGradient(stops: [
+                    .init(color: .black.opacity(0.08), location: 0),
+                    .init(color: .black.opacity(0.23), location: 0.48),
+                    .init(color: .black.opacity(0.45), location: 1)
+                ], startPoint: .top, endPoint: .bottom)
             } else {
-                Color(nsColor: .controlBackgroundColor)
-                Color.white.opacity(0.065)
+                // A native translucent fill lets the system material underneath show through.
+                Rectangle().fill(.fill.quaternary)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
-        .shadow(color: .black.opacity(0.19), radius: 3, y: 2)
+    }
+
+    private var fallback: some View {
+        surface.clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    @ViewBuilder
+    var body: some View {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            // Match the outside widget/panel corners, with a minimum radius for
+            // the middle cards that have no nearby outer corner.
+            surface.clipShape(ConcentricRectangle(
+                uniformTopCorners: .concentric(minimum: .fixed(13)),
+                uniformBottomCorners: .concentric(minimum: .fixed(13))
+            ))
+        } else {
+            fallback
+        }
+        #else
+        fallback
+        #endif
     }
 }
 

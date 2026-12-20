@@ -10,6 +10,44 @@ public struct RGB: Equatable, Sendable, Codable {
 
     public static let warm = RGB(1, 0.81, 0.55)
 
+    /// Create a soft visual approximation of the reported palette without changing
+    /// the underlying lamp state. Blur the interpolated colors over a fixed fraction
+    /// of the card width so densely packed gradient points cannot make sharp stripes.
+    public static func softenedGradient(_ palette: [RGB]) -> [RGB] {
+        guard let first = palette.first else { return [.warm, .warm] }
+        guard palette.count > 1 else { return [first, first] }
+
+        func sample(at position: Double) -> RGB {
+            let index = min(1, max(0, position)) * Double(palette.count - 1)
+            let lower = Int(index)
+            let upper = min(lower + 1, palette.count - 1)
+            let fraction = index - Double(lower)
+            let a = palette[lower], b = palette[upper]
+            return RGB(a.red + (b.red - a.red) * fraction,
+                       a.green + (b.green - a.green) * fraction,
+                       a.blue + (b.blue - a.blue) * fraction)
+        }
+
+        let sigma = 0.18
+        let taps = (-12...12).map { tap in
+            let distance = Double(tap) / 4
+            return (offset: distance * sigma, weight: exp(-0.5 * distance * distance))
+        }
+        let total = taps.reduce(0.0) { $0 + $1.weight }
+
+        return (0...32).map { index in
+            let position = Double(index) / 32
+            var red = 0.0, green = 0.0, blue = 0.0
+            for tap in taps {
+                let color = sample(at: position + tap.offset)
+                red += color.red * tap.weight
+                green += color.green * tap.weight
+                blue += color.blue * tap.weight
+            }
+            return RGB(red / total, green / total, blue / total)
+        }
+    }
+
     // CIE xyY to linear sRGB (D65). Keep hue when normalizing out-of-gamut values.
     static func chromaticity(x: Double, y: Double) -> RGB? {
         guard x >= 0, y > 0.00001, x + y <= 1.001 else { return nil }
