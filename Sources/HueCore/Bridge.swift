@@ -112,6 +112,35 @@ private final class BridgeTrust: NSObject, URLSessionTaskDelegate, @unchecked Se
     }
 }
 
+// Limit the wait for *headers* separately from silence on an open event stream.
+// A Hue bridge can legitimately send no data for hours while the lights are idle.
+enum BridgeTransport {
+    case commands, events
+
+    var configuration: URLSessionConfiguration {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpShouldSetCookies = false
+        config.urlCredentialStorage = nil
+        config.urlCache = nil
+        config.tlsMinimumSupportedProtocolVersion = .TLSv12
+        config.timeoutIntervalForRequest = self == .events ? 86_400 : 6
+        return config
+    }
+
+    static let renewal: Duration = .seconds(21_600)
+}
+
+public struct EventRetry: Sendable {
+    private var delay = 2
+    public init() {}
+
+    public mutating func next(after lifetime: Duration) -> Duration {
+        if lifetime >= .seconds(30) { delay = 2 }
+        defer { delay = min(60, delay * 2) }
+        return .seconds(delay)
+    }
+}
+
 public final class Bridge: Sendable {
     private let trust: BridgeTrust
     private let session: URLSession
@@ -122,13 +151,8 @@ public final class Bridge: Sendable {
         self.key = key
         let delegate = BridgeTrust(host: ip, pin: pin)
         trust = delegate
-        let config = URLSessionConfiguration.ephemeral
-        config.httpShouldSetCookies = false
-        config.urlCredentialStorage = nil
-        config.urlCache = nil
-        config.timeoutIntervalForRequest = 6
-        config.tlsMinimumSupportedProtocolVersion = .TLSv12
-        session = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
+        session = URLSession(configuration: BridgeTransport.commands.configuration,
+                             delegate: delegate, delegateQueue: nil)
     }
 
     public convenience init(_ pairing: Pairing) throws {
@@ -148,7 +172,7 @@ public final class Bridge: Sendable {
         return req
     }
 
-    private func validate(_ response: URLResponse) throws {
+    private static func validate(_ response: URLResponse) throws {
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
             let code = (response as? HTTPURLResponse)?.statusCode ?? 0
             throw BridgeFailure(message: code == 403 ? "Bridge access revoked. Pair again." : "Bridge HTTP error \(code).")
@@ -157,7 +181,7 @@ public final class Bridge: Sendable {
 
     private func fetch(_ req: URLRequest) async throws -> Data {
         let (data, response) = try await session.data(for: req)
-        try validate(response)
+        try Self.validate(response)
         return data
     }
 
@@ -192,15 +216,50 @@ public final class Bridge: Sendable {
         _ = try JSONDecoder().decode(HueReply<Acknowledgement>.self, from: data).checked()
     }
 
-    public func listen(_ changed: @escaping @Sendable () async -> Void) async throws {
+    public func listen(connected: @escaping @Sendable () async -> Void = {},
+                       _ changed: @escaping @Sendable () async -> Void) async throws {
+        let config = BridgeTransport.events.configuration
         var req = request("/eventstream/clip/v2")
-        req.timeoutInterval = 120
+        req.timeoutInterval = config.timeoutIntervalForRequest
         req.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-        let (bytes, response) = try await session.bytes(for: req)
-        try validate(response)
-        for try await line in bytes.lines {
+        // Preserve certificate pinning and redirect rejection. Cancelling this
+        // session never interrupts a room update or a pending dimmer command.
+        let events = URLSession(configuration: config, delegate: trust, delegateQueue: nil)
+        try await Self.receiveEvents(req, in: events, connected: connected, changed: changed)
+    }
+
+    static func receiveEvents(_ req: URLRequest, in events: URLSession,
+                              headerTimeout: Duration = .seconds(15),
+                              connected: @escaping @Sendable () async -> Void,
+                              changed: @escaping @Sendable () async -> Void) async throws {
+        func cancelAfter(_ interval: Duration) -> Task<Void, Never> {
+            Task {
+                do { try await Task.sleep(for: interval) } catch { return }
+                events.invalidateAndCancel()
+            }
+        }
+
+        defer { events.invalidateAndCancel() }
+        try Task.checkCancellation()
+        let opening = cancelAfter(headerTimeout)
+        defer { opening.cancel() }
+        let (bytes, response) = try await events.bytes(for: req)
+        opening.cancel()
+        try Task.checkCancellation()
+        try Self.validate(response)
+        // Periodically renew a potentially half-open connection before the
+        // URLSession idle timer fires, even on a completely quiet bridge.
+        let renewal = cancelAfter(BridgeTransport.renewal)
+        defer { renewal.cancel() }
+        try await withTaskCancellationHandler {
             try Task.checkCancellation()
-            if line.hasPrefix("data:") { await changed() }
+            await connected()
+            for try await line in bytes.lines {
+                try Task.checkCancellation()
+                if line.hasPrefix("data:") { await changed() }
+            }
+        } onCancel: {
+            events.invalidateAndCancel()
         }
     }
 }

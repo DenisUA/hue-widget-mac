@@ -7,7 +7,7 @@ import HueCore
 // development widget's archived timeline. The bundle IDs and Keychain stay put.
 enum HueWidgetIdentity {
     static let kind = "HueRooms.v2"
-    static let version = "0.1.1"
+    static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
 }
 
 extension Room {

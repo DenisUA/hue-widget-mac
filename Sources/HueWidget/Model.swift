@@ -51,6 +51,7 @@ final class Model: ObservableObject {
     @Published var focus: String?
     private var bridge: Bridge?
     private var stream: Task<Void, Never>?
+    private var sleeping = false
     private var refreshTask: Task<Void, Never>?
     private var writes: [String: Task<Void, Never>] = [:]
     private var pending: [String: RoomCommand] = [:]
@@ -94,7 +95,7 @@ final class Model: ObservableObject {
 
     private func reset() {
         revision += 1
-        stream?.cancel()
+        stopEvents()
         refreshTask?.cancel()
         scheduledReload?.cancel()
         scheduledReload = nil
@@ -123,29 +124,62 @@ final class Model: ObservableObject {
         paired = true
         bridge = client
         refresh()
-        stream = Task {
-            var delay = 2
+        startEvents(client)
+    }
+
+    func stopEvents() {
+        stream?.cancel()
+        stream = nil
+    }
+
+    func willSleep() {
+        sleeping = true
+        stopEvents()
+        refreshTask?.cancel()
+    }
+
+    func didWake() {
+        sleeping = false
+        guard let bridge else { return }
+        refresh()
+        startEvents(bridge)
+    }
+
+    private func startEvents(_ client: Bridge) {
+        stopEvents()
+        guard !sleeping else { return }
+        stream = Task { [weak self] in
+            var retry = EventRetry()
+            var reconnecting = false
             while !Task.isCancelled {
+                let started = ContinuousClock.now
+                let resync = reconnecting
                 do {
-                    try await client.listen { [weak self] in
-                        await self?.event()
+                    try await client.listen(connected: { [weak self] in
+                        // Read changes missed during the gap, even if no new event arrives.
+                        if resync { await self?.event(from: client) }
+                    }) { [weak self] in
+                        await self?.event(from: client)
                     }
-                } catch { /* Retry after sleep, Wi-Fi changes, or a VPN reconnect. */ }
-                if Task.isCancelled { return }
-                try? await Task.sleep(for: .seconds(delay))
-                if Task.isCancelled { return }
-                delay = min(30, delay * 2)
-                refresh()
+                } catch {
+                    // A reset, late handshake or planned renewal ends only this subscription.
+                    if Task.isCancelled { return }
+                }
+                guard !Task.isCancelled else { return }
+                reconnecting = true
+                let delay = retry.next(after: started.duration(to: .now))
+                do { try await Task.sleep(for: delay) } catch { return }
             }
         }
     }
 
-    private func event() {
-        if writes.isEmpty { refresh(after: 250) }
+    private func event(from client: Bridge) {
+        guard !Task.isCancelled, !sleeping, bridge === client, writes.isEmpty else { return }
+        refresh(after: 250)
     }
 
     func refresh(after delay: Int = 0) {
-        guard let bridge, writes.isEmpty else { return }
+        guard !sleeping, let bridge, writes.isEmpty else { return }
         refreshTask?.cancel()
         let version = revision
         refreshTask = Task {

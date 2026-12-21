@@ -16,6 +16,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        let center = NSWorkspace.shared.notificationCenter
+        center.addObserver(self, selector: #selector(willSleep(_:)),
+                           name: NSWorkspace.willSleepNotification, object: nil)
+        center.addObserver(self, selector: #selector(didWake(_:)),
+                           name: NSWorkspace.didWakeNotification, object: nil)
         model.restore()
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         self.item = item
@@ -28,6 +33,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         if let url = launchURL { open(url) }
         else if !model.paired { settings() }
+    }
+
+    @objc private func willSleep(_ notification: Notification) { model.willSleep() }
+    @objc private func didWake(_ notification: Notification) { model.didWake() }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
+        model.stopEvents()
+        if let item { NSStatusBar.system.removeStatusItem(item) }
+        item = nil
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {

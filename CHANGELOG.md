@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.2 - Bridge connection stability
+
+- Separate the long-lived Hue event stream from short room and dimmer requests. Allow idle periods beyond two minutes, limit the initial handshake and renew the subscription every six hours.
+- Back off on repeated failures and resync rooms after reconnecting. Suspend the listener during sleep and restart it on wake.
+- Release the menu bar item explicitly on normal quit. Keep the existing widget identity and pairing.
+
 ## 0.1.1 - Notification Center visual refresh
 
 - Give the WidgetKit extension a new kind and versioned gallery name to distinguish it from cached development builds. Remove the old widget and add **Hue Rooms 0.1.1** once. Bridge pairing stays unchanged.
