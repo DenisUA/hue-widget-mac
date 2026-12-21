@@ -26,21 +26,21 @@ struct WidgetRender {
         precondition((try? SetRoomLight.command(100)) == .brightness(100))
         precondition((try? SetRoomLight.command(-1)) == .power(true))
         precondition((try? SetRoomLight.command(101)) == nil)
-        let page = RoomBoard(PreviewRooms.all, size: .zero, capacity: 2, page: 2)
+        let page = RoomBoard(PreviewRooms.all, capacity: 2, page: 2)
         precondition(page.rows == Array(PreviewRooms.all.suffix(2)))
-        precondition(RoomBoard([], size: .zero, capacity: 4).notice != nil)
-        precondition(RoomBoard(PreviewRooms.all, size: .zero, capacity: 4, page: 2).notice != nil)
+        precondition(RoomBoard([], capacity: 4).notice != nil)
+        precondition(RoomBoard(PreviewRooms.all, capacity: 4, page: 2).notice != nil)
         let all = PreviewRooms.all
-        let first = RoomBoard(all, size: .zero, capacity: 2)
+        let first = RoomBoard(all, capacity: 2)
         precondition(first.rows == Array(all.prefix(2)))
         let picks = ["d", "missing", "d", "a", "c", "b"]
-        let chosen = RoomBoard(all, size: .zero, capacity: 2, page: 2, selectedIDs: picks)
+        let chosen = RoomBoard(all, capacity: 2, page: 2, selectedIDs: picks)
         precondition(chosen.rows == [all[3], all[0]])
-        let large = RoomBoard(all, size: .zero, capacity: 4, selectedIDs: picks)
+        let large = RoomBoard(all, capacity: 4, selectedIDs: picks)
         precondition(large.rows == [all[3], all[0], all[2], all[1]])
-        let deleted = RoomBoard(all, size: .zero, capacity: 2, selectedIDs: ["missing"])
+        let deleted = RoomBoard(all, capacity: 2, selectedIDs: ["missing"])
         precondition(deleted.rows.isEmpty && deleted.notice?.contains("Edit Widget") == true)
-        let setup = RoomBoard([], size: .zero, capacity: 2, selectedIDs: picks, notice: "Pair")
+        let setup = RoomBoard([], capacity: 2, selectedIDs: picks, notice: "Pair")
         precondition(setup.notice == "Pair")
         print("Board state, room selection, paging and command checks passed")
         for count in [2, 4] {
@@ -48,7 +48,7 @@ struct WidgetRender {
             let rooms = Array(PreviewRooms.all.prefix(count))
             @MainActor func render(_ values: [Room], message: String? = nil, saved: Bool = false,
                                     export: Bool = false) -> Data {
-                let entry = RoomBoard(values, size: size, capacity: count, notice: message, saved: saved)
+                let entry = RoomBoard(values, capacity: count, notice: message, saved: saved)
                 let content = RoomBoardView(board: entry)
                     .frame(width: size.width, height: size.height)
                     .background(Color(nsColor: .windowBackgroundColor))
@@ -85,6 +85,16 @@ struct WidgetRender {
                 changed[index] = Room(id: room.id, name: room.name, archetype: "garage",
                                       group: room.group, level: room.level, palette: room.palette)
                 verify(render(changed), "symbol \(index)", comparedTo: original)
+            }
+            // Every individual dash must be visible, even at the smaller size.
+            var ticks = rooms
+            ticks[1].level = 10
+            var previous = render(ticks)
+            for step in 2...10 {
+                ticks[1].level = step * 10
+                let next = render(ticks)
+                verify(next, "dash \(step)", comparedTo: previous)
+                previous = next
             }
             var dimmed = rooms
             dimmed[1].level = 12

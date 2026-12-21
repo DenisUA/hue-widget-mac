@@ -59,6 +59,7 @@ final class Model: ObservableObject {
     private var stream: Task<Void, Never>?
     private var sleeping = false
     private var refreshTask: Task<Void, Never>?
+    private var followUpDelay: Int?
     private var writes: [String: Task<Void, Never>] = [:]
     private var pending: [String: RoomCommand] = [:]
     private var previous: [String: Int] = [:]
@@ -105,7 +106,7 @@ final class Model: ObservableObject {
     private func reset() {
         revision += 1
         stopEvents()
-        refreshTask?.cancel()
+        cancelRefresh()
         scheduledReload?.cancel()
         scheduledReload = nil
         writes.values.forEach { $0.cancel() }
@@ -202,7 +203,7 @@ final class Model: ObservableObject {
     func willSleep() {
         sleeping = true
         stopEvents()
-        refreshTask?.cancel()
+        cancelRefresh()
     }
 
     func didWake() {
@@ -254,13 +255,36 @@ final class Model: ObservableObject {
         refresh(after: 250)
     }
 
+    private func cancelRefresh() {
+        refreshTask?.cancel()
+        refreshTask = nil
+        followUpDelay = nil
+    }
+
     func refresh(after delay: Int = 0) {
         guard !sleeping, let bridge, writes.isEmpty else { return }
-        refreshTask?.cancel()
+        // Events can arrive while a GET is still reading. Let it finish and
+        // coalesce all new requests into one follow-up instead of resetting TCP.
+        guard refreshTask == nil else {
+            followUpDelay = min(followUpDelay ?? delay, delay)
+            return
+        }
         let version = revision
         refreshTask = Task {
+            defer {
+                if !Task.isCancelled {
+                    refreshTask = nil
+                    if let delay = followUpDelay {
+                        followUpDelay = nil
+                        refresh(after: delay)
+                    }
+                }
+            }
             do {
                 if delay > 0 { try await Task.sleep(for: .milliseconds(delay)) }
+                guard !Task.isCancelled, version == revision else { return }
+                // Events received during the delay are covered by this read.
+                followUpDelay = nil
                 let incoming = try await bridge.rooms()
                 guard !Task.isCancelled, version == revision else { return }
                 let result = feedback.reconcile(incoming)
@@ -307,7 +331,7 @@ final class Model: ObservableObject {
         guard before != next else { return }
         if before > 0 { previous[group] = before }
         rooms[index].level = next
-        refreshTask?.cancel()
+        // The revision check discards earlier reads without aborting a busy socket.
         revision += 1
         pending[group] = command
         guard writes[group] == nil else { return }

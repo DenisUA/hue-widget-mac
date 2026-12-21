@@ -8,14 +8,12 @@ import WidgetKit
 struct RoomBoard: TimelineEntry, Sendable {
     let date: Date
     let rows: [Room]
-    let width: CGFloat
     let notice: String?
     let saved: Bool
 
-    init(_ rooms: [Room], size: CGSize, capacity: Int, page: Int = 1, selectedIDs: [String] = [],
+    init(_ rooms: [Room], capacity: Int, page: Int = 1, selectedIDs: [String] = [],
          notice: String? = nil, saved: Bool = false, date: Date = .now) {
         self.date = date
-        width = size.width
         self.saved = saved
         if selectedIDs.isEmpty {
             let offset = (min(1000, max(1, page)) - 1) * capacity
@@ -41,24 +39,22 @@ struct RoomBoard: TimelineEntry, Sendable {
 }
 
 struct BoardRequest: Sendable {
-    let size: CGSize
     let capacity: Int
     let page: Int
     let selectedIDs: [String]
 
     init(_ context: TimelineProviderContext, configuration: ChooseRoomsPage? = nil) {
-        size = context.displaySize
         capacity = context.family == .systemLarge ? 4 : 2
         page = configuration?.number ?? 1
         selectedIDs = configuration?.rooms?.map(\.id) ?? []
     }
 
     func board(_ rooms: [Room] = [], message: String? = nil, saved: Bool = false) -> RoomBoard {
-        RoomBoard(rooms, size: size, capacity: capacity, page: page,
+        RoomBoard(rooms, capacity: capacity, page: page,
                   selectedIDs: selectedIDs, notice: message, saved: saved)
     }
 
-    var demo: RoomBoard { RoomBoard(PreviewRooms.all, size: size, capacity: capacity) }
+    var demo: RoomBoard { RoomBoard(PreviewRooms.all, capacity: capacity) }
 
     // Gallery and placeholder paths never open a socket.
     func snapshot() -> RoomBoard {
@@ -84,7 +80,7 @@ struct BoardRequest: Sendable {
                     entry = board(state.rooms)
                 } else {
                     do {
-                        let rooms = try await Bridge(pairing).rooms()
+                        let rooms = try await WidgetConnection.shared.rooms(for: pairing)
                         try Task.checkCancellation()
                         // A response that crossed another write must not replace a newer snapshot.
                         let current = Vault.cachedRooms(for: pairing)
@@ -151,15 +147,98 @@ struct SetRoomLight: AppIntent {
     }
 
     func perform() async throws -> some IntentResult {
+        try await WidgetConnection.shared.send(.set(Self.command(value)), to: target)
+        return .result()
+    }
+}
+
+struct StepRoomLight: AppIntent {
+    static var title: LocalizedStringResource = "Adjust room brightness"
+    static var isDiscoverable: Bool = false
+    @Parameter(title: "Room group") var target: String
+    @Parameter(title: "Increase") var increasing: Bool
+
+    init() {}
+    init(_ target: String, increasing: Bool) {
+        self.target = target
+        self.increasing = increasing
+    }
+
+    func perform() async throws -> some IntentResult {
+        try await WidgetConnection.shared.send(.step(increasing), to: target)
+        return .result()
+    }
+}
+
+// Keep the pinned URLSession alive across clicks and timeline reads within
+// the extension process. Never reuse it after a pairing or address change.
+private actor WidgetConnection {
+    static let shared = WidgetConnection()
+    enum Action { case set(RoomCommand), step(Bool) }
+    private var connection: (pairing: Pairing, bridge: Bridge)?
+    private var queue: Task<Void, Error>?
+    private var feedback = DimmerFeedback()
+
+    private func client(_ pairing: Pairing) throws -> Bridge {
+        if let connection, connection.pairing == pairing { return connection.bridge }
+        let bridge = try Bridge(pairing)
+        feedback = DimmerFeedback()
+        connection = (pairing, bridge)
+        return bridge
+    }
+
+    func rooms(for pairing: Pairing) async throws -> [Room] {
+        try await client(pairing).rooms()
+    }
+
+    func send(_ action: Action, to group: String) async throws {
         guard let pairing = try Vault.read() else {
             throw BridgeFailure(message: "Pair your bridge in Hue Widget.")
         }
-        let bridge = try Bridge(pairing)
-        try await bridge.set(target, Self.command(value))
-        UserDefaults.standard.set(Date.now, forKey: "lastControl")
+        // Actor methods are reentrant at await. Chain the writes so that rapid
+        // taps cannot read the same starting level or arrive out of order.
+        let previous = queue
+        let task = Task {
+            _ = await previous?.result
+            guard try Vault.read() == pairing else {
+                throw BridgeFailure(message: "Hue Bridge pairing changed. Refresh the widget.")
+            }
+            try await apply(action, to: group, pairing: pairing)
+        }
+        queue = task
+        try await task.value
+        // Do not block the next tap while Hue finishes the light transition.
         try? await Task.sleep(for: .milliseconds(700))
         HueWidgetIdentity.refreshBoards()
-        return .result()
+    }
+
+    private func apply(_ action: Action, to group: String, pairing: Pairing) async throws {
+        let bridge = try client(pairing)
+        let command: RoomCommand
+        switch action {
+        case .set(let absolute):
+            command = absolute
+        case .step(let increasing):
+            let level: Int
+            if let recent = feedback.recentLevel(for: group) {
+                level = recent
+            } else {
+                // Use the actual room state even if WidgetKit is showing an old entry.
+                let rooms = try await bridge.rooms()
+                guard let room = rooms.first(where: { $0.group == group }) else {
+                    throw BridgeFailure(message: "Room unavailable. Refresh the widget.")
+                }
+                level = room.level
+            }
+            let next = BrightnessSteps.adjusted(level, increasing: increasing)
+            guard next != level else { return }
+            command = .brightness(next)
+        }
+        try await bridge.set(group, command)
+        if connection?.bridge === bridge {
+            feedback.acknowledged(command, group: group)
+            UserDefaults.standard.set(Date.now, forKey: "lastControl")
+        }
     }
 }
 
@@ -215,40 +294,54 @@ struct TilePaint: View {
 struct BoardDimmer: View {
     let group: String?
     let level: Int
-    let width: CGFloat
 
     var body: some View {
-        let position = 7 + max(0, width - 14) * CGFloat(min(100, max(0, level))) / 100
-        ZStack(alignment: .leading) {
-            Capsule().foregroundStyle(level == 0 ? Color.white.opacity(0.10) : Color.black.opacity(0.22))
-                .frame(height: 7)
-            if level > 0 {
-                Capsule().fill(LinearGradient(colors: [.white.opacity(0.16), .white.opacity(0.68)],
-                                              startPoint: .leading, endPoint: .trailing))
-                    .frame(width: position, height: 7)
-                Circle().fill(.white).frame(width: 14, height: 14)
-                    .shadow(color: .black.opacity(0.42), radius: 3, y: 2)
-                    .offset(x: position - 7)
-            }
-            if let group {
-                HStack(spacing: 0) {
-                    ForEach(0..<11) { step in
-                        Button(intent: SetRoomLight(group, step * 10)) {
-                            Rectangle().fill(.white.opacity(0.001)).contentShape(Rectangle())
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(step == 0 ? "Off" : "\(step * 10) percent")
+        HStack(spacing: 5) {
+            step(increasing: false)
+            HStack(spacing: 0) {
+                ForEach(0..<10) { index in
+                    let value = (index + 1) * 10
+                    let lit = index < BrightnessSteps.filled(level)
+                    let color = lit ? Color.white : (level == 0 ? Color.white.opacity(0.16) : Color.black.opacity(0.22))
+                    let dash = RoundedRectangle(cornerRadius: 2, style: .continuous)
+                        .fill(color)
+                        .frame(height: 5)
+                        .padding(.horizontal, 1.6)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .contentShape(Rectangle())
+                    if let group {
+                        Button(intent: SetRoomLight(group, value)) { dash }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Set brightness to \(value) percent")
+                    } else {
+                        dash.accessibilityHidden(true)
                     }
                 }
             }
-        }.frame(height: 23)
+            step(increasing: true)
+        }
+        .frame(height: 28)
+    }
+
+    @ViewBuilder
+    private func step(increasing: Bool) -> some View {
+        let enabled = increasing ? level < 100 : level > 0
+        let icon = Image(systemName: increasing ? "plus" : "minus")
+            .font(.system(size: 15, weight: .semibold))
+            .frame(width: 28, height: 28)
+            .contentShape(Rectangle())
+        if let group, enabled {
+            Button(intent: StepRoomLight(group, increasing: increasing)) { icon }
+                .buttonStyle(.plain)
+                .accessibilityLabel(increasing ? "Brighten by 10 percent" : "Dim by 10 percent")
+        } else {
+            icon.opacity(0.34).accessibilityHidden(true)
+        }
     }
 }
 
 struct RoomTile: View {
     let room: Room
-    let width: CGFloat
     let first: Bool
     let last: Bool
     let saved: Bool
@@ -287,9 +380,9 @@ struct RoomTile: View {
                 }
             }.padding(.horizontal, 3)
             Spacer(minLength: 0)
-            BoardDimmer(group: room.group, level: room.level, width: max(15, width - 38))
+            BoardDimmer(group: room.group, level: room.level)
         }
-        .padding(.horizontal, 11).padding(.top, 8).padding(.bottom, 3)
+        .padding(.horizontal, 11).padding(.top, 8).padding(.bottom, 5)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { TilePaint(room: room, first: first, last: last) }
     }
@@ -305,7 +398,7 @@ struct RoomBoardView: View {
                 Link("Open Settings", destination: URL(string: "huewidget://settings")!)
             } else {
                 ForEach(board.rows) { row in
-                    RoomTile(room: row, width: board.width, first: board.rows.first?.id == row.id,
+                    RoomTile(room: row, first: board.rows.first?.id == row.id,
                              last: board.rows.last?.id == row.id, saved: board.saved)
                 }
             }

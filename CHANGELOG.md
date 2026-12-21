@@ -1,5 +1,11 @@
 # Changes
 
+## 0.3.1 - Segmented brightness and shared widget configuration
+
+- Replace the Notification Center slider with ten clickable dashes and − / + controls. Keep the menu bar panel's continuous dimmer.
+- Share HueRooms.ChooseRoomsPage and its room picker through one embedded framework. Verify both executables link it and the saved Swift type name resolves.
+- Queue widget writes, reuse the pinned connection for the same pairing, and combine overlapping room refreshes. Sleep and unpairing still cancel outstanding refreshes.
+
 ## 0.3.0 - One configurable widget
 
 - Combine Home and Pages into **Hue Rooms**, available in Medium and Large. Re-add former Home widgets once. Pages retains its identifier.

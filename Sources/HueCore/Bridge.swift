@@ -3,7 +3,7 @@ import Security
 import CryptoKit
 import Darwin
 
-public struct Pairing: Codable, Sendable {
+public struct Pairing: Codable, Sendable, Equatable {
     public let host: String
     let key: String
     let fingerprint: Data
@@ -255,7 +255,7 @@ public final class Bridge: Sendable {
         try self.init(ip: pairing.host, key: pairing.key, pin: pairing.fingerprint)
     }
 
-    deinit { session.invalidateAndCancel() }
+    deinit { session.finishTasksAndInvalidate() }
 
     private func request(_ path: String, method: String = "GET", body: Data? = nil) -> URLRequest {
         var req = URLRequest(url: URL(string: "https://\(trust.host)\(path)")!)

@@ -225,6 +225,11 @@ public struct DimmerFeedback: Sendable {
         }
     }
 
+    public func recentLevel(for group: String, now: ContinuousClock.Instant = .now) -> Int? {
+        guard let target = targets[group], now < target.deadline else { return nil }
+        return target.value
+    }
+
     public mutating func cancel(_ group: String) { targets[group] = nil }
 
     public mutating func reconcile(_ incoming: [Room], now: ContinuousClock.Instant = .now)
@@ -243,5 +248,19 @@ public struct DimmerFeedback: Sendable {
             }
         }
         return (result, retry)
+    }
+}
+
+// The bridge can report levels between the ten visual ticks. Keep the exact
+// level for relative adjustments and round only when painting the indicator.
+public enum BrightnessSteps {
+    public static func filled(_ level: Int) -> Int {
+        guard level > 0 else { return 0 }
+        return max(1, (min(100, level) + 5) / 10)
+    }
+
+    public static func adjusted(_ level: Int, increasing: Bool) -> Int {
+        let current = min(100, max(0, level))
+        return increasing ? min(100, current + 10) : max(0, current - 10)
     }
 }

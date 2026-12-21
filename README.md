@@ -9,13 +9,14 @@ Control the rooms on a square Philips Hue Bridge from macOS Notification Center.
 | Action | Result |
 | --- | --- |
 | Open Notification Center | See two rooms in a medium widget or four in a large one. |
-| Click the track | Choose 0%, 10%, 20% and so on through 100%. The left end turns the room off. |
+| Click a dash | Set the room to 10% through 100%. Each white dash represents a ten-point step. |
+| Click − or + | Adjust by ten percentage points. Reaching zero turns the room off. |
 | Click the switch | Toggle the entire room. Power on leaves brightness selection to Hue. |
 | Click the name or icon | Open a floating panel at the right edge with the selected room in view. Drag continuously to set any whole percentage. |
 | Right-click **Hue Rooms** → **Edit Widget** | Pick individual rooms or leave **Rooms** empty to use **Page** (default 1). |
 | Right-click the menu bar bulb | Open settings for bridge pairing, changing IP address and launch at login. |
 
-The system widget uses buttons along a single track. [WidgetKit interaction](https://developer.apple.com/documentation/widgetkit/adding-interactivity-to-widgets-and-live-activities) does not provide the continuous drag gesture a normal app receives. macOS controls widget refresh times, appearance overrides and the widget context menu.
+The widget rounds the indicator to the nearest step and shows at least one white dash while a room is on. The step buttons use the underlying brightness. [WidgetKit interaction](https://developer.apple.com/documentation/widgetkit/adding-interactivity-to-widgets-and-live-activities) does not provide the continuous drag gesture a normal app receives. macOS controls widget refresh times, appearance overrides and the widget context menu.
 
 ## What the cards show
 

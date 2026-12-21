@@ -47,6 +47,35 @@ final class RoomsTests: XCTestCase {
         XCTAssertNil(RGB.chromaticity(x: 0.5, y: 0))
     }
 
+    func testTenBrightnessDashes() {
+        for step in 0...10 {
+            let level = step * 10
+            XCTAssertEqual(BrightnessSteps.filled(level), step)
+            XCTAssertEqual(BrightnessSteps.adjusted(level, increasing: true), min(100, level + 10))
+            XCTAssertEqual(BrightnessSteps.adjusted(level, increasing: false), max(0, level - 10))
+        }
+        XCTAssertEqual(BrightnessSteps.filled(1), 1)
+        XCTAssertEqual(BrightnessSteps.filled(62), 6)
+        XCTAssertEqual(BrightnessSteps.filled(69), 7)
+        XCTAssertEqual(BrightnessSteps.adjusted(62, increasing: true), 72)
+        XCTAssertEqual(BrightnessSteps.adjusted(8, increasing: false), 0)
+        XCTAssertEqual(BrightnessSteps.adjusted(95, increasing: true), 100)
+    }
+
+    func testRepeatedStepsUseAcknowledgedLevelUntilExpiry() {
+        let now = ContinuousClock.now
+        var feedback = DimmerFeedback()
+        for level in [20, 30, 40] {
+            feedback.acknowledged(.brightness(level), group: "a", now: now)
+            let previous = feedback.recentLevel(for: "a", now: now + .milliseconds(250))
+            XCTAssertEqual(previous.map { BrightnessSteps.adjusted($0, increasing: true) }, level + 10)
+            XCTAssertNil(feedback.recentLevel(for: "b", now: now))
+        }
+        XCTAssertNil(feedback.recentLevel(for: "a", now: now + .seconds(2)))
+        feedback.acknowledged(.power(true), group: "a", now: now)
+        XCTAssertNil(feedback.recentLevel(for: "a", now: now))
+    }
+
     func testPowerAndLevels() throws {
         func fields(_ command: RoomCommand) throws -> [String: [String: Any]] {
             try XCTUnwrap(JSONSerialization.jsonObject(with: command.body) as? [String: [String: Any]])
