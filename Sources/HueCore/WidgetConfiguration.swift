@@ -23,6 +23,8 @@ public struct WidgetRoom: AppEntity {
 }
 
 public struct WidgetRoomQuery: EntityQuery {
+    public init() {}
+
     public func suggestedEntities() async throws -> [WidgetRoom] {
         guard let pairing = try Vault.read(), let state = Vault.cachedRooms(for: pairing) else { return [] }
         return state.rooms.map { WidgetRoom(id: $0.id, name: $0.name) }
