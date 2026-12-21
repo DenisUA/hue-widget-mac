@@ -27,6 +27,16 @@ jobs:
           xcodebuild -project HueWidget.xcodeproj -scheme HueWidget -configuration "$CONFIGURATION" \
             -destination 'platform=macOS' -derivedDataPath .build/Xcode CODE_SIGNING_ALLOWED=NO build
           test -d $PRODUCTS/HueWidget.app/Contents/PlugIns/HueRooms.appex
+      - name: Verify packaged privacy manifests
+        run: |
+          app="$PRODUCTS/HueWidget.app"
+          for bundle in "$app" "$app/Contents/PlugIns/HueRooms.appex"; do
+            manifest="$bundle/Contents/Resources/PrivacyInfo.xcprivacy"
+            test -f "$manifest"
+            plutil -lint "$manifest"
+            test "$(/usr/libexec/PlistBuddy -c 'Print :NSPrivacyTracking' "$manifest")" = false
+            test "$(/usr/libexec/PlistBuddy -c 'Print :NSPrivacyAccessedAPITypes:0:NSPrivacyAccessedAPITypeReasons:0' "$manifest")" = CA92.1
+          done
       - name: Verify embedded widget version
         run: |
           app=$PRODUCTS/HueWidget.app

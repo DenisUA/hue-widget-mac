@@ -184,6 +184,12 @@ struct SettingsView: View {
                 Text("Away from home, connect your Mac to the home VPN. The saved bridge address works over a routed VPN.")
                     .font(.callout).foregroundStyle(.secondary)
                 HStack {
+                    Link("Privacy Policy", destination: URL(string: "https://github.com/DenisUA/hue-widget-mac/blob/main/PRIVACY.md")!)
+                    Spacer()
+                    Link("Support", destination: URL(string: "https://github.com/DenisUA/hue-widget-mac/blob/main/SUPPORT.md")!)
+                }
+                .font(.callout)
+                HStack {
                     Button("Quit") { NSApp.terminate(nil) }
                     Button("Widget Status") {
                         Task {

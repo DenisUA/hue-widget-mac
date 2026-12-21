@@ -35,3 +35,7 @@ The gradient represents reported color stops. Screen gamut, lamp output, dynamic
 No analytics, third-party packages or cloud service in the app. Discovery uses Bonjour. Credentials and a separate last confirmed room snapshot are stored locally in the shared Keychain. A widget marked **Saved** shows the last confirmed snapshot when live data is unavailable. Widget Status uses a local receipt containing only the version, time, status and number of displayed rooms. Room icon choices are stored separately in the same shared Keychain group, scoped to the bridge identity. Forgetting the bridge clears the credentials, snapshot, receipt and icon choices. If stream authentication fails, the app checks the pinned room API every 30 seconds until wake or relaunch. The app uses private IPv4 addresses, rejects HTTP redirects and pins the bridge certificate on first pairing. Pair on a trusted network after checking the bridge IP. Use a home VPN away from home. See [installation and security notes](INSTALL.md).
 
 Philips Hue is a trademark of its respective owner. This project is unaffiliated with Signify.
+
+## Mac App Store preparation
+
+[Release checklist](docs/app-store/RELEASE.md) · [Store listing](docs/app-store/LISTING.md) · [Privacy policy](PRIVACY.md) · [Support](SUPPORT.md)
