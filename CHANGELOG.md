@@ -1,5 +1,13 @@
 # Changes
 
+## 0.3.3 - Reliable widget updates
+
+- Refresh newly signed Debug builds automatically and stop surviving old extension processes by executable path.
+- Use static, noninteractive sample cards in both gallery previews.
+- Center the menu bar panel under its status item, clamped to the active display.
+- Report the last running widget version and log command acknowledgements. Add command, preview and process-filter regression checks.
+- Keep the proven 0.3.2 brightness control and TLS transport unchanged.
+
 ## 0.3.2 - Room brightness feedback
 
 - Step by one visible dash and keep both buttons available during rapid reversals.

@@ -154,11 +154,12 @@ final class Model: ObservableObject {
                 let count = Vault.cachedRooms(for: pairing)?.rooms.count ?? 0
                 lines.append("Shared rooms: " + String(count))
             }
-            if let entry = try Vault.widgetReceipt(), entry.version == version {
+            if let entry = try Vault.widgetReceipt() {
                 let formatter = DateFormatter()
                 formatter.locale = Locale(identifier: "en_US_POSIX")
                 formatter.dateFormat = "dd MMM HH:mm"
                 let time = formatter.string(from: entry.date)
+                lines.append("Last widget version: " + entry.version + (entry.version == version ? "" : " (out of date)"))
                 lines.append("Last widget entry: " + entry.status + " · " + String(entry.count) + " rooms · " + time)
             } else {
                 lines.append("No widget entry recorded for this build.")

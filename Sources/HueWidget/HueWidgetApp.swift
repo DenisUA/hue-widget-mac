@@ -111,7 +111,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let width: CGFloat = 378
         let count = model.rooms.isEmpty ? 4 : model.rooms.count
         let height = min(bounds.height - 24, CGFloat(count) * 102 + 76)
-        let frame = NSRect(x: bounds.maxX - width - 12, y: bounds.maxY - height - 10,
+        let anchor = (item?.button).flatMap { button -> NSRect? in
+            guard let window = button.window else { return nil }
+            return window.convertToScreen(button.convert(button.bounds, to: nil))
+        }
+        let preferredX = (anchor?.midX ?? bounds.maxX) - width / 2
+        let x = min(max(bounds.minX + 8, preferredX), max(bounds.minX + 8, bounds.maxX - width - 8))
+        let top = min(bounds.maxY - 4, (anchor?.minY ?? bounds.maxY) - 4)
+        let frame = NSRect(x: x, y: max(bounds.minY, top - height),
                            width: width, height: height)
         let win = panel ?? DimmerPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
                                        backing: .buffered, defer: false)

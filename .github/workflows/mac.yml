@@ -18,6 +18,8 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+      - name: Test widget refresh process selection
+        run: bash Tests/RenderChecks/RefreshWidgetTests.sh
       - name: Test Hue API and room mapping
         run: swift test
       - name: Build the app and its Notification Center extension

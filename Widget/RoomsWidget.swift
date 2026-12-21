@@ -10,11 +10,13 @@ struct RoomBoard: TimelineEntry, Sendable {
     let rows: [Room]
     let notice: String?
     let saved: Bool
+    let isPreview: Bool
 
     init(_ rooms: [Room], capacity: Int, page: Int = 1, selectedIDs: [String] = [],
-         notice: String? = nil, saved: Bool = false, date: Date = .now) {
+         notice: String? = nil, saved: Bool = false, date: Date = .now, isPreview: Bool = false) {
         self.date = date
         self.saved = saved
+        self.isPreview = isPreview
         if selectedIDs.isEmpty {
             let offset = (min(1000, max(1, page)) - 1) * capacity
             rows = Array(rooms.dropFirst(offset).prefix(capacity))
@@ -54,7 +56,11 @@ struct BoardRequest: Sendable {
                   selectedIDs: selectedIDs, notice: message, saved: saved)
     }
 
-    var demo: RoomBoard { RoomBoard(PreviewRooms.all, capacity: capacity) }
+    var demo: RoomBoard { Self.galleryBoard(capacity: capacity) }
+
+    static func galleryBoard(capacity: Int) -> RoomBoard {
+        RoomBoard(PreviewRooms.all, capacity: capacity, isPreview: true)
+    }
 
     // Gallery and placeholder paths never open a socket.
     func snapshot() -> RoomBoard {
@@ -136,7 +142,11 @@ struct PageProvider: AppIntentTimelineProvider {
 
     func snapshot(for configuration: ChooseRoomsPage, in context: Context) async -> RoomBoard {
         let request = BoardRequest(context, configuration: configuration)
-        return context.isPreview ? request.demo : request.snapshot()
+        if context.isPreview {
+            Logger(subsystem: "HueWidget", category: "Board").notice("Gallery \(HueWidgetIdentity.version, privacy: .public) rows=\(request.capacity, privacy: .public)")
+            return request.demo
+        }
+        return request.snapshot()
     }
 
     func timeline(for configuration: ChooseRoomsPage, in context: Context) async -> Timeline<RoomBoard> {
@@ -155,6 +165,8 @@ struct SetRoomLight: AppIntent {
         self.target = target
         self.value = value
     }
+
+    static func toggleValue(isOn: Bool) -> Int { isOn ? 0 : -1 }
 
     static func command(_ value: Int) throws -> RoomCommand {
         guard (-1...100).contains(value) else { throw BridgeFailure(message: "Invalid brightness.") }
@@ -177,6 +189,11 @@ struct StepRoomLight: AppIntent {
     init(_ target: String, increasing: Bool) {
         self.target = target
         self.increasing = increasing
+    }
+
+    static func command(level: Int, increasing: Bool) -> RoomCommand? {
+        let next = BrightnessSteps.adjusted(level, increasing: increasing)
+        return next == level ? nil : .brightness(next)
     }
 
     func perform() async throws -> some IntentResult {
@@ -262,11 +279,17 @@ private actor WidgetConnection {
                 }
                 level = room.level
             }
-            let next = BrightnessSteps.adjusted(level, increasing: increasing)
-            guard next != level else { return }
-            command = .brightness(next)
+            guard let next = StepRoomLight.command(level: level, increasing: increasing) else { return }
+            command = next
         }
-        try await bridge.set(group, command)
+        let log = Logger(subsystem: "HueWidget", category: "Control")
+        do {
+            try await bridge.set(group, command)
+            log.notice("Widget \(HueWidgetIdentity.version, privacy: .public) command acknowledged")
+        } catch {
+            log.error("Widget \(HueWidgetIdentity.version, privacy: .public) command failed: \(error.localizedDescription, privacy: .private)")
+            throw error
+        }
         if connection?.bridge === bridge {
             RecentTap.record(command, group: group)
         }
@@ -325,6 +348,7 @@ struct TilePaint: View {
 struct BoardDimmer: View {
     let group: String?
     let level: Int
+    var isPreview = false
 
     var body: some View {
         HStack(spacing: 5) {
@@ -340,7 +364,7 @@ struct BoardDimmer: View {
                         .padding(.horizontal, 1.6)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .contentShape(Rectangle())
-                    if let group {
+                    if let group, !isPreview {
                         Button(intent: SetRoomLight(group, value)) { dash }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Set brightness to \(value) percent")
@@ -360,12 +384,12 @@ struct BoardDimmer: View {
             .font(.system(size: 15, weight: .semibold))
             .frame(width: 28, height: 28)
             .contentShape(Rectangle())
-        if let group {
+        if let group, !isPreview {
             Button(intent: StepRoomLight(group, increasing: increasing)) { icon }
                 .buttonStyle(.plain)
                 .accessibilityLabel(increasing ? "Brighten by 10 percent" : "Dim by 10 percent")
         } else {
-            icon.opacity(0.34).accessibilityHidden(true)
+            icon.opacity(isPreview ? 1 : 0.34).accessibilityHidden(true)
         }
     }
 }
@@ -375,34 +399,49 @@ struct RoomTile: View {
     let first: Bool
     let last: Bool
     let saved: Bool
+    var isPreview = false
+
+    private var titleLabel: some View {
+        HStack(spacing: 12) {
+            Image(systemName: room.symbol)
+                .font(.system(size: 20, weight: .semibold))
+                .frame(width: 30)
+            Text(verbatim: room.name)
+                .font(.system(size: 16, weight: .semibold))
+                .lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .foregroundStyle(.white)
+        .shadow(color: .black.opacity(room.isOn ? 0.32 : 0), radius: 2, y: 1)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var switchLabel: some View {
+        Capsule().fill(room.isOn ? Color.black.opacity(0.26) : Color.white.opacity(0.17))
+            .frame(width: 46, height: 28)
+            .overlay(alignment: room.isOn ? .trailing : .leading) {
+                Circle().fill(.white).frame(width: 22, height: 22)
+                    .shadow(color: .black.opacity(0.4), radius: 3, y: 2).padding(3)
+            }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Link(destination: URL(string: "huewidget://panel")!.appendingPathComponent(room.id)) {
-                    HStack(spacing: 12) {
-                        Image(systemName: room.symbol)
-                            .font(.system(size: 20, weight: .semibold))
-                            .frame(width: 30)
-                        Text(verbatim: room.name)
-                            .font(.system(size: 16, weight: .semibold))
-                            .lineLimit(1).minimumScaleFactor(0.7)
-                    }
-                    .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(room.isOn ? 0.32 : 0), radius: 2, y: 1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }.buttonStyle(.plain)
+                if isPreview {
+                    titleLabel
+                } else {
+                    Link(destination: URL(string: "huewidget://panel")!.appendingPathComponent(room.id)) {
+                        titleLabel
+                    }.buttonStyle(.plain)
+                }
                 if saved && first {
                     Text("Saved").font(.caption2).foregroundStyle(.white)
                 }
-                if let group = room.group {
-                    Button(intent: SetRoomLight(group, room.isOn ? 0 : -1)) {
-                        Capsule().fill(room.isOn ? Color.black.opacity(0.26) : Color.white.opacity(0.17))
-                            .frame(width: 46, height: 28)
-                            .overlay(alignment: room.isOn ? .trailing : .leading) {
-                                Circle().fill(.white).frame(width: 22, height: 22)
-                                    .shadow(color: .black.opacity(0.4), radius: 3, y: 2).padding(3)
-                            }
+                if isPreview {
+                    switchLabel
+                } else if let group = room.group {
+                    Button(intent: SetRoomLight(group, SetRoomLight.toggleValue(isOn: room.isOn))) {
+                        switchLabel
                     }.buttonStyle(.plain)
                     .accessibilityLabel(room.isOn ? "Turn off" : "Turn on")
                 } else {
@@ -410,7 +449,7 @@ struct RoomTile: View {
                 }
             }.padding(.horizontal, 3)
             Spacer(minLength: 0)
-            BoardDimmer(group: room.group, level: room.level)
+            BoardDimmer(group: room.group, level: room.level, isPreview: isPreview)
         }
         .padding(.horizontal, 11).padding(.top, 8).padding(.bottom, 5)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -429,7 +468,7 @@ struct RoomBoardView: View {
             } else {
                 ForEach(board.rows) { row in
                     RoomTile(room: row, first: board.rows.first?.id == row.id,
-                             last: board.rows.last?.id == row.id, saved: board.saved)
+                             last: board.rows.last?.id == row.id, saved: board.saved, isPreview: board.isPreview)
                 }
             }
         }
@@ -444,7 +483,13 @@ struct RoomBoardHost: View {
     let board: RoomBoard
 
     var body: some View {
-        RoomBoardView(board: board)
+        Group {
+            if board.isPreview {
+                RoomBoardView(board: board).unredacted()
+            } else {
+                RoomBoardView(board: board)
+            }
+        }
             .containerBackground(for: .widget) {
                 Rectangle().fill(.thinMaterial).environment(\.colorScheme, .dark)
             }

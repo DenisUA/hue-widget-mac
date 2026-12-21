@@ -30,4 +30,5 @@ if [[ -e "$target" ]]; then
     mv "$target" "$build/Previous-$(date +%s).app"
 fi
 ditto "$source_app" "$target"
+bash refresh-widget.sh "$target"
 open "$target"

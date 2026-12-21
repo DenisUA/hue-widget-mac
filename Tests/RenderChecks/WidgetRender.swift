@@ -26,6 +26,29 @@ struct WidgetRender {
         precondition((try? SetRoomLight.command(100)) == .brightness(100))
         precondition((try? SetRoomLight.command(-1)) == .power(true))
         precondition((try? SetRoomLight.command(101)) == nil)
+        // Exercise the actual command builders used by the widget's buttons.
+        for startingLevel in 0...100 {
+            for increasing in [true, false] {
+                let next = BrightnessSteps.adjusted(startingLevel, increasing: increasing)
+                let expected: RoomCommand? = next == startingLevel ? nil : .brightness(next)
+                precondition(StepRoomLight.command(level: startingLevel, increasing: increasing) == expected)
+            }
+        }
+        var level = 60
+        for increasing in [false, false, false, true, true] {
+            guard case .brightness(let next)? = StepRoomLight.command(level: level, increasing: increasing) else {
+                fatalError("A step was lost")
+            }
+            level = next
+        }
+        precondition(level == 50)
+        precondition(StepRoomLight.command(level: 10, increasing: false) == .brightness(0))
+        precondition(StepRoomLight.command(level: 0, increasing: true) == .brightness(10))
+        precondition((try? SetRoomLight.command(SetRoomLight.toggleValue(isOn: true))) == .brightness(0))
+        precondition((try? SetRoomLight.command(SetRoomLight.toggleValue(isOn: false))) == .power(true))
+        for value in stride(from: 10, through: 100, by: 10) {
+            precondition((try? SetRoomLight.command(value)) == .brightness(value))
+        }
         let page = RoomBoard(PreviewRooms.all, capacity: 2, page: 2)
         precondition(page.rows == Array(PreviewRooms.all.suffix(2)))
         precondition(RoomBoard([], capacity: 4).notice != nil)
@@ -47,8 +70,9 @@ struct WidgetRender {
             let size = CGSize(width: 344, height: count == 2 ? 160 : 344)
             let rooms = Array(PreviewRooms.all.prefix(count))
             @MainActor func render(_ values: [Room], message: String? = nil, saved: Bool = false,
-                                    export: Bool = false) -> Data {
-                let entry = RoomBoard(values, capacity: count, notice: message, saved: saved)
+                                    export: Bool = false, preview: Bool = false) -> Data {
+                let entry = preview ? BoardRequest.galleryBoard(capacity: count)
+                    : RoomBoard(values, capacity: count, notice: message, saved: saved)
                 let content = RoomBoardView(board: entry)
                     .frame(width: size.width, height: size.height)
                     .background(Color(nsColor: .windowBackgroundColor))
@@ -70,6 +94,14 @@ struct WidgetRender {
                 return data as Data
             }
             let original = render(rooms, export: true)
+            let gallery = BoardRequest.galleryBoard(capacity: count)
+            precondition(gallery.isPreview && gallery.rows == rooms)
+            let preview = render(rooms, preview: true)
+            // A black gallery image cannot have this range of visible color.
+            precondition(preview.count == original.count)
+            precondition(preview.contains { $0 > 220 })
+            precondition(Set(preview).count > 80)
+            print("Gallery preview rows=\(count) rendered with sample labels and controls")
             func verify(_ data: Data, _ feature: String, comparedTo base: Data) {
                 precondition(data.count == base.count)
                 let changed = zip(data, base).reduce(0) { $0 + (abs(Int($1.0) - Int($1.1)) > 20 ? 1 : 0) }
