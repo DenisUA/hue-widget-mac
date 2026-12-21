@@ -12,7 +12,7 @@ Control the rooms on a square Philips Hue Bridge from macOS Notification Center.
 | Click the track | Choose 0%, 10%, 20% and so on through 100%. The left end turns the room off. |
 | Click the switch | Toggle the entire room. Power on leaves brightness selection to Hue. |
 | Click the name or icon | Open a floating panel at the right edge with the selected room in view. Drag continuously to set any whole percentage. |
-| Right-click the widget and choose Edit Widget | Select a different page. Add more widgets to see multiple pages together. |
+| Add **Hue Rooms · Pages** and choose Edit Widget | Select a different page. The standard **Hue Rooms** widget always starts on the first page. |
 | Right-click the menu bar bulb | Open settings for bridge pairing, changing IP address and launch at login. |
 
 The system widget uses buttons along a single track. [WidgetKit interaction](https://developer.apple.com/documentation/widgetkit/adding-interactivity-to-widgets-and-live-activities) does not provide the continuous drag gesture a normal app receives. macOS controls widget refresh times, appearance overrides and the widget context menu.
@@ -25,6 +25,6 @@ The gradient represents reported color stops. Screen gamut, lamp output, dynamic
 
 ## Privacy
 
-No analytics, third-party packages or cloud service in the app. Discovery uses Bonjour. Credentials and a separate last confirmed room snapshot are stored locally in the shared Keychain. A widget marked **Saved** shows that snapshot and its age if a live read fails. Forgetting the bridge clears both items. If stream authentication fails, the app checks the pinned room API every 30 seconds until wake or relaunch. The app uses private IPv4 addresses, rejects HTTP redirects and pins the bridge certificate on first pairing. Pair on a trusted network after checking the bridge IP. Use a home VPN away from home. See [installation and security notes](INSTALL.md).
+No analytics, third-party packages or cloud service in the app. Discovery uses Bonjour. Credentials and a separate last confirmed room snapshot are stored locally in the shared Keychain. A widget marked **Saved** shows the last confirmed snapshot when live data is unavailable. Widget Status uses a local receipt containing only the version, time, status and number of displayed rooms. Forgetting the bridge clears the credentials, snapshot and receipt. If stream authentication fails, the app checks the pinned room API every 30 seconds until wake or relaunch. The app uses private IPv4 addresses, rejects HTTP redirects and pins the bridge certificate on first pairing. Pair on a trusted network after checking the bridge IP. Use a home VPN away from home. See [installation and security notes](INSTALL.md).
 
 Philips Hue is a trademark of its respective owner. This project is unaffiliated with Signify.

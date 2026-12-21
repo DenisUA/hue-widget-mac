@@ -52,6 +52,8 @@ final class Model: ObservableObject {
     private var bridge: Bridge?
     private var pairing: Pairing?
     private var savedRooms: [Room]?
+    private var lastPublished = Date.distantPast
+    private var publishFailure: String?
     private var stream: Task<Void, Never>?
     private var sleeping = false
     private var refreshTask: Task<Void, Never>?
@@ -94,7 +96,7 @@ final class Model: ObservableObject {
             connect(client, pairing: pairing)
             rooms = initial
             saveForWidget(initial)
-            WidgetCenter.shared.reloadTimelines(ofKind: HueWidgetIdentity.kind)
+            HueWidgetIdentity.refreshBoards()
         } catch { self.error = error.localizedDescription }
     }
 
@@ -113,6 +115,8 @@ final class Model: ObservableObject {
         rooms = []
         pairing = nil
         savedRooms = nil
+        lastPublished = .distantPast
+        publishFailure = nil
         bridge = nil
         paired = false
         error = nil
@@ -123,17 +127,59 @@ final class Model: ObservableObject {
         do {
             try Vault.clear()
             reset()
-            WidgetCenter.shared.reloadTimelines(ofKind: HueWidgetIdentity.kind)
+            HueWidgetIdentity.refreshBoards()
         } catch { self.error = error.localizedDescription }
     }
 
     private func saveForWidget(_ incoming: [Room]) {
-        guard let pairing, savedRooms != incoming else { return }
-        // Do not turn a cache write failure into a failed live bridge request.
+        guard let pairing else { return }
+        guard savedRooms != incoming || widgetNeedsConfirmation || Date.now.timeIntervalSince(lastPublished) > 90 else { return }
         do {
             try Vault.remember(incoming, for: pairing)
             savedRooms = incoming
-        } catch { return }
+            lastPublished = .now
+            publishFailure = nil
+        } catch { publishFailure = error.localizedDescription }
+    }
+
+    func widgetReport() async -> String {
+        let version = HueWidgetIdentity.version
+        var lines = ["Hue Widget " + version, "App rooms: " + String(rooms.count)]
+        if let publishFailure { lines.append("Snapshot failed: " + publishFailure) }
+        do {
+            if let pairing {
+                let count = Vault.cachedRooms(for: pairing)?.rooms.count ?? 0
+                lines.append("Shared rooms: " + String(count))
+            }
+            if let entry = try Vault.widgetReceipt(), entry.version == version {
+                let formatter = DateFormatter()
+                formatter.locale = Locale(identifier: "en_US_POSIX")
+                formatter.dateFormat = "dd MMM HH:mm"
+                let time = formatter.string(from: entry.date)
+                lines.append("Last widget entry: " + entry.status + " · " + String(entry.count) + " rooms · " + time)
+            } else {
+                lines.append("No widget entry recorded for this build.")
+            }
+        } catch { lines.append(error.localizedDescription) }
+        let registered: String = await withCheckedContinuation { continuation in
+            WidgetCenter.shared.getCurrentConfigurations { result in
+                switch result {
+                case .success(let widgets):
+                    let count = widgets.filter { $0.kind == HueWidgetIdentity.kind || $0.kind == HueWidgetIdentity.pages }.count
+                    continuation.resume(returning: "Installed widgets: " + String(count))
+                case .failure:
+                    continuation.resume(returning: "Could not read installed widgets.")
+                }
+            }
+        }
+        lines.append(registered)
+        return lines.joined(separator: "\n")
+    }
+
+    func refreshWidget() {
+        widgetNeedsConfirmation = true
+        refresh()
+        HueWidgetIdentity.refreshBoards()
     }
 
     private func connect(_ client: Bridge, pairing: Pairing) {
@@ -241,7 +287,7 @@ final class Model: ObservableObject {
         scheduledReload = Task {
             try? await Task.sleep(for: .seconds(wait))
             guard !Task.isCancelled else { return }
-            WidgetCenter.shared.reloadTimelines(ofKind: HueWidgetIdentity.kind)
+            HueWidgetIdentity.refreshBoards()
             lastReload = Date()
             scheduledReload = nil
         }

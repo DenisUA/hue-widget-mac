@@ -1,13 +1,18 @@
 import SwiftUI
+import WidgetKit
 #if SWIFT_PACKAGE
 import HueCore
 #endif
 
-// A one-time widget-kind migration prevents WidgetKit from reusing the old
-// development widget's archived timeline. The bundle IDs and Keychain stay put.
 enum HueWidgetIdentity {
-    static let kind = "HueRooms.v2"
+    static let kind = "HueRoomBoard"
+    static let pages = "HueRoomBoardPages"
     static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
+
+    static func refreshBoards() {
+        WidgetCenter.shared.reloadTimelines(ofKind: kind)
+        WidgetCenter.shared.reloadTimelines(ofKind: pages)
+    }
 }
 
 extension Room {

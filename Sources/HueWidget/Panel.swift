@@ -110,6 +110,8 @@ struct SettingsView: View {
     @State private var ip = ""
     @State private var launch = SMAppService.mainApp.status == .enabled
     @State private var confirm = false
+    @State private var showReport = false
+    @State private var report = ""
     let openPanel: () -> Void
 
     var body: some View {
@@ -150,6 +152,16 @@ struct SettingsView: View {
                     .font(.callout).foregroundStyle(.secondary)
                 HStack {
                     Button("Quit") { NSApp.terminate(nil) }
+                    Button("Widget Status") {
+                        Task {
+                            report = await model.widgetReport()
+                            showReport = true
+                        }
+                    }
+                    .alert("Notification Center", isPresented: $showReport) {
+                        Button("Refresh Widget") { model.refreshWidget() }
+                        Button("Close", role: .cancel) {}
+                    } message: { Text(verbatim: report) }
                     Spacer()
                     Button("Show Rooms", action: openPanel).disabled(!model.paired)
                 }

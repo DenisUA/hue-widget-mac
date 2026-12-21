@@ -1,5 +1,13 @@
 # Changes
 
+## 0.2.0 - New Notification Center widget
+
+- Replace the previous registration with **Hue Rooms** using a static configuration. Remove the old widget once and add the new one. For an independently selectable page use **Hue Rooms · Pages**.
+- Rebuild the timeline, snapshot reader, controls and cards. Fresh shared room data can populate the widget without a bridge request. Unavailable rooms show a status message.
+- Use white room icons and labels, soft Hue color fields, a dark system material and concentric outside corners.
+- Add **Widget Status** in Settings with the installed count, shared room count, last entry and a refresh action. Keep the existing panel, signing IDs and bridge pairing.
+- Check page selection, control mapping, stale snapshots and rendered content on both macOS runners.
+
 ## 0.1.4 - Panel and widget updates
 
 - Open a nonactivating dimmer panel from the menu bar. Only toggle it closed when it is actually presented.

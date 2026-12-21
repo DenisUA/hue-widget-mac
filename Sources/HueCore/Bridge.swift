@@ -24,6 +24,22 @@ public struct Pairing: Codable, Sendable {
     }
 }
 
+// Only local diagnostics. The provider records the last entry it prepared,
+// without room names, device identifiers, addresses or credentials.
+public struct WidgetReceipt: Codable, Sendable {
+    public let version: String
+    public let count: Int
+    public let status: String
+    public let date: Date
+
+    public init(version: String, count: Int, status: String) {
+        self.version = version
+        self.count = count
+        self.status = status
+        date = .now
+    }
+}
+
 public enum Vault {
     private static func query(_ account: String = "primary") -> [String: Any] {
         var attributes: [String: Any] = [
@@ -90,8 +106,19 @@ public enum Vault {
         try store(PropertyListEncoder().encode(saved), account: cacheAccount)
     }
 
+    private static let receiptAccount = "board.receipt"
+
+    public static func recordWidget(_ receipt: WidgetReceipt) throws {
+        try store(PropertyListEncoder().encode(receipt), account: receiptAccount)
+    }
+
+    public static func widgetReceipt() throws -> WidgetReceipt? {
+        guard let data = try readData(receiptAccount) else { return nil }
+        return try PropertyListDecoder().decode(WidgetReceipt.self, from: data)
+    }
+
     public static func clear() throws {
-        for account in [cacheAccount, "primary"] {
+        for account in ["primary", cacheAccount, receiptAccount] {
             let result = SecItemDelete(query(account) as CFDictionary)
             if result != errSecItemNotFound { try check(result) }
         }

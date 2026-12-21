@@ -17,9 +17,9 @@
 	<key>CFBundlePackageType</key>
 	<string>XPC!</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.1.4</string>
+	<string>0.2.0</string>
 	<key>CFBundleVersion</key>
-	<string>5</string>
+	<string>6</string>
 	<key>HueAccessGroup</key>
 	<string>$(AppIdentifierPrefix)$(HUE_ID).bridge</string>
 	<key>LSMinimumSystemVersion</key>
