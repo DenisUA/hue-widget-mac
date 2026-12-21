@@ -105,26 +105,31 @@ final class RoomsTests: XCTestCase {
         }
     }
 
-    func testWidgetGradientImageIsOpaqueAndSmooth() {
-        let width = 128, height = 32
-        let pixels = Array(RGB.widgetGradientRGBA([RGB(1, 0.3, 0.2), RGB(0.2, 0.8, 1)],
-                                                  width: width, height: height))
-        XCTAssertEqual(pixels.count, width * height * 4)
-        guard pixels.count == width * height * 4 else { return }
-        func component(_ x: Int, _ y: Int, _ c: Int) -> Int {
-            Int(pixels[(y * width + x) * 4 + c])
-        }
-        XCTAssertGreaterThan(component(0, 0, 0), component(0, 0, 2))
-        XCTAssertGreaterThan(component(width - 1, 0, 2), component(width - 1, 0, 0))
-        XCTAssertGreaterThan(component(0, 0, 0), component(0, height - 1, 0))
-        for y in 0..<height {
-            for x in 0..<width {
-                XCTAssertEqual(component(x, y, 3), 255)
-                if x > 0 {
-                    for c in 0..<3 { XCTAssertLessThanOrEqual(abs(component(x, y, c) - component(x - 1, y, c)), 4) }
-                }
-            }
-        }
+    func testLateReadCannotUndoLatestDimmerCommand() {
+        let now = ContinuousClock.now
+        var feedback = DimmerFeedback()
+        let kitchen = Room(id: "k", name: "Kitchen", archetype: "kitchen", group: "g", level: 75, palette: [.warm])
+        let hall = Room(id: "h", name: "Hall", archetype: "hall", group: "h", level: 33, palette: [.warm])
+        feedback.acknowledged(.brightness(60), group: "g", now: now)
+        feedback.acknowledged(.brightness(25), group: "g", now: now)
+        let stale = feedback.reconcile([kitchen, hall], now: now + .milliseconds(600))
+        XCTAssertEqual(stale.rooms.map(\.level), [25, 33])
+        XCTAssertTrue(stale.retry)
+        let confirmed = feedback.reconcile(stale.rooms, now: now + .seconds(1))
+        XCTAssertFalse(confirmed.retry)
+        XCTAssertEqual(feedback.reconcile([kitchen], now: now + .seconds(1)).rooms, [kitchen])
+    }
+
+    func testTimeoutAndFailedWritesReleaseDimmer() {
+        let now = ContinuousClock.now
+        let old = Room(id: "r", name: "Room", archetype: "other", group: "g", level: 70, palette: [.warm])
+        var feedback = DimmerFeedback()
+        feedback.acknowledged(.brightness(0), group: "g", now: now)
+        XCTAssertEqual(feedback.reconcile([old], now: now).rooms.first?.level, 0)
+        XCTAssertEqual(feedback.reconcile([old], now: now + .seconds(2)).rooms, [old])
+        feedback.acknowledged(.brightness(100), group: "g", now: now)
+        feedback.cancel("g")
+        XCTAssertFalse(feedback.reconcile([old], now: now).retry)
     }
 
     func testBridgeErrors() {

@@ -1,7 +1,11 @@
 import SwiftUI
 import AppKit
 
-private final class DimmerPanel: NSPanel {
+final class DimmerPanel: NSPanel {
+    var isPresented: Bool {
+        isVisible && isKeyWindow && isOnActiveSpace && occlusionState.contains(.visible)
+    }
+
     override var canBecomeKey: Bool { true }
     override func cancelOperation(_ sender: Any?) { orderOut(nil) }
 }
@@ -10,7 +14,7 @@ private final class DimmerPanel: NSPanel {
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let model = Model()
     private var item: NSStatusItem?
-    private var panel: NSPanel?
+    private var panel: DimmerPanel?
     private var settingsWindow: NSWindow?
     private var launchURL: URL?
 
@@ -29,7 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             button.toolTip = "Hue Widget \(HueWidgetIdentity.version) · Right-click for Settings"
             button.target = self
             button.action = #selector(clicked)
-            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+            button.sendAction(on: [.leftMouseDown, .rightMouseDown])
         }
         if let url = launchURL { open(url) }
         else if !model.paired { settings() }
@@ -62,18 +66,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     @objc private func clicked() {
         let event = NSApp.currentEvent
-        if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true || !model.paired {
+        if event?.type == .rightMouseDown || event?.modifierFlags.contains(.control) == true || !model.paired {
             settings()
-        } else if panel?.isVisible == true {
+        } else if panel?.isPresented == true {
             panel?.orderOut(nil)
         } else {
-            showPanel()
+            // Allow the menu bar to finish processing the press before taking focus.
+            DispatchQueue.main.async { [weak self] in self?.showPanel() }
         }
     }
 
     func windowDidResignKey(_ notification: Notification) {
         guard let window = notification.object as? NSWindow, window === panel else { return }
-        window.orderOut(nil)
+        DispatchQueue.main.async { [weak window] in
+            guard let window, !window.isKeyWindow else { return }
+            window.orderOut(nil)
+        }
     }
 
     private func settings() {
@@ -105,9 +113,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let height = min(bounds.height - 24, CGFloat(count) * 102 + 76)
         let frame = NSRect(x: bounds.maxX - width - 12, y: bounds.maxY - height - 10,
                            width: width, height: height)
-        let win = panel ?? DimmerPanel(contentRect: frame, styleMask: [.borderless],
+        let win = panel ?? DimmerPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
                                        backing: .buffered, defer: false)
         win.isReleasedWhenClosed = false
+        // One dismissal path. Automatic application deactivation used to
+        // hide the panel while the status button still treated it as open.
+        win.hidesOnDeactivate = false
         win.delegate = self
         win.isOpaque = false
         win.backgroundColor = .clear
@@ -120,7 +131,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             panel = win
         }
         win.setFrame(frame, display: true)
-        NSApp.activate(ignoringOtherApps: true)
         win.makeKeyAndOrderFront(nil)
     }
 }

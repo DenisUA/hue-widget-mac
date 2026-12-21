@@ -59,6 +59,11 @@ struct PanelView: View {
 struct RoomCard: View {
     let room: Room
     let change: (RoomCommand) -> Void
+    @GestureState private var dragging: Int?
+
+    private func level(at x: CGFloat, width: CGFloat) -> Int {
+        Int((100 * min(1, max(0, x / max(1, width)))).rounded())
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -70,12 +75,18 @@ struct RoomCard: View {
             }.padding(.horizontal, 4)
             Spacer(minLength: 0)
             GeometryReader { geo in
-                Track(level: room.level)
+                Track(level: dragging ?? room.level)
                     .contentShape(Rectangle())
-                    .gesture(DragGesture(minimumDistance: 0)
+                    .highPriorityGesture(DragGesture(minimumDistance: 0)
+                        .updating($dragging) { drag, value, transaction in
+                            transaction.disablesAnimations = true
+                            value = level(at: drag.location.x, width: geo.size.width)
+                        }
                         .onChanged { drag in
-                            let fraction = min(1, max(0, drag.location.x / max(1, geo.size.width)))
-                            change(.brightness(Int((fraction * 100).rounded())))
+                            change(.brightness(level(at: drag.location.x, width: geo.size.width)))
+                        }
+                        .onEnded { drag in
+                            change(.brightness(level(at: drag.location.x, width: geo.size.width)))
                         })
                     .accessibilityElement()
                     .accessibilityLabel("\(room.name) brightness")
@@ -90,7 +101,6 @@ struct RoomCard: View {
         .padding(.horizontal, 12).padding(.top, 17).padding(.bottom, 3)
         .frame(height: 91)
         .background { RoomSurface(room: room) }
-        .animation(.easeOut(duration: 0.16), value: room.isOn)
     }
 }
 

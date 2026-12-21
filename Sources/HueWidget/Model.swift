@@ -59,6 +59,8 @@ final class Model: ObservableObject {
     private var pending: [String: RoomCommand] = [:]
     private var previous: [String: Int] = [:]
     private var revision = 0
+    private var feedback = DimmerFeedback()
+    private var widgetNeedsConfirmation = false
     private var lastReload = Date.distantPast
     private var scheduledReload: Task<Void, Never>?
 
@@ -106,6 +108,8 @@ final class Model: ObservableObject {
         writes = [:]
         pending = [:]
         previous = [:]
+        feedback = DimmerFeedback()
+        widgetNeedsConfirmation = false
         rooms = []
         pairing = nil
         savedRooms = nil
@@ -211,12 +215,20 @@ final class Model: ObservableObject {
                 if delay > 0 { try await Task.sleep(for: .milliseconds(delay)) }
                 let incoming = try await bridge.rooms()
                 guard !Task.isCancelled, version == revision else { return }
-                saveForWidget(incoming)
-                if rooms != incoming || error != nil {
-                    rooms = incoming
-                    requestReload()
-                }
+                let result = feedback.reconcile(incoming)
+                let changed = rooms != result.rooms || error != nil
+                if changed { rooms = result.rooms }
                 error = nil
+                if result.retry {
+                    // Ignore an old reading during the transition. Never cache
+                    // an unconfirmed level or ask the widget to fetch it.
+                    widgetNeedsConfirmation = true
+                    refresh(after: 400)
+                    return
+                }
+                saveForWidget(incoming)
+                if changed || widgetNeedsConfirmation { requestReload() }
+                widgetNeedsConfirmation = false
             } catch {
                 if !Task.isCancelled, version == revision { self.error = error.localizedDescription }
             }
@@ -255,12 +267,18 @@ final class Model: ObservableObject {
         writes[group] = Task {
             while let outgoing = pending.removeValue(forKey: group) {
                 guard !Task.isCancelled else { return }
-                do { try await bridge.set(group, outgoing) }
-                catch {
+                do {
+                    try await bridge.set(group, outgoing)
+                    guard !Task.isCancelled else { return }
+                    feedback.acknowledged(outgoing, group: group)
+                    widgetNeedsConfirmation = true
+                } catch {
                     if Task.isCancelled { return }
+                    feedback.cancel(group)
                     self.error = error.localizedDescription
-                    pending[group] = nil
-                    break
+                    // If another drag sample arrived during the failed write,
+                    // send the newest value rather than discarding it.
+                    if pending[group] == nil { break }
                 }
                 try? await Task.sleep(for: .milliseconds(220))
                 guard !Task.isCancelled else { return }

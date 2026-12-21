@@ -1,5 +1,5 @@
 import AppIntents
-import CoreGraphics
+import OSLog
 import Foundation
 import WidgetKit
 import SwiftUI
@@ -23,7 +23,10 @@ struct ChangeRoom: AppIntent {
         let bridge = try Bridge(pairing)
         let command: RoomCommand = level < 0 ? .power(true) : .brightness(level)
         try await bridge.set(group, command)
-        try? await Task.sleep(for: .milliseconds(450))
+        // WidgetKit requests a new timeline after this intent. Bypass any
+        // snapshot taken before the write while the lamps finish transitioning.
+        UserDefaults.standard.set(Date.now, forKey: "lastWidgetWrite")
+        try? await Task.sleep(for: .milliseconds(750))
         WidgetCenter.shared.reloadTimelines(ofKind: HueWidgetIdentity.kind)
         return .result()
     }
@@ -48,16 +51,19 @@ struct Provider: AppIntentTimelineProvider {
 
     func snapshot(for configuration: RoomPage, in context: Context) async -> Snapshot {
         if context.isPreview { return placeholder(in: context) }
-        return await load(configuration, context)
+        return await load(configuration, context, snapshot: true)
     }
 
     func timeline(for configuration: RoomPage, in context: Context) async -> Timeline<Snapshot> {
         let current = await load(configuration, context)
         let retry = current.savedAt != nil || current.message != nil
+        let status = current.message != nil ? "error" : (current.savedAt == nil ? "current" : "saved")
+        let log = Logger(subsystem: "HueWidget", category: "Timeline")
+        log.notice("Hue Rooms \(HueWidgetIdentity.version, privacy: .public) state=\(status, privacy: .public) count=\(current.rooms.count, privacy: .public)")
         return Timeline(entries: [current], policy: .after(.now.addingTimeInterval(retry ? 300 : 900)))
     }
 
-    private func load(_ configuration: RoomPage, _ context: Context) async -> Snapshot {
+    private func load(_ configuration: RoomPage, _ context: Context, snapshot: Bool = false) async -> Snapshot {
         let count = context.family == .systemMedium ? 2 : 4
         func page(_ rooms: [Room], savedAt: Date? = nil) -> Snapshot {
             let index = min(max(1, configuration.page), 1000) - 1
@@ -69,6 +75,14 @@ struct Provider: AppIntentTimelineProvider {
         do {
             guard let pairing = try Vault.read() else {
                 return Snapshot(date: .now, rooms: [], message: "Open Hue Widget to pair your bridge.")
+            }
+            let backup = Vault.cachedRooms(for: pairing)
+            let write = UserDefaults.standard.object(forKey: "lastWidgetWrite") as? Date ?? .distantPast
+            if let backup, !backup.rooms.isEmpty, backup.date > write {
+                // A reload immediately after an app refresh already has a
+                // confirmed reading. Avoid waiting on a second network trip.
+                if (0...3).contains(Date.now.timeIntervalSince(backup.date)) { return page(backup.rooms) }
+                if snapshot { return page(backup.rooms, savedAt: backup.date) }
             }
             do {
                 let rooms = try await Bridge(pairing).rooms()
@@ -93,61 +107,32 @@ struct Provider: AppIntentTimelineProvider {
     }
 }
 
-// WidgetKit archives view content outside the companion app's process. Give
-// the system widget a self-contained, precomposed color field and its own
-// corner geometry instead of relying on the panel's material/gradient stack.
+// Keep the archived widget tree native to SwiftUI, including the gradient.
+// No image provider or container-dependent corner calculation is required.
 struct WidgetCardSurface: View {
     let room: Room
     let topEdge: Bool
     let bottomEdge: Bool
 
-    private var gradientImage: CGImage? {
-        let width = 256, height = 64
-        let pixels = RGB.widgetGradientRGBA(room.palette, width: width, height: height)
-        guard let provider = CGDataProvider(data: pixels as CFData),
-              let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
-        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
-                       bytesPerRow: width * 4, space: space,
-                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
-                           .union(.byteOrder32Big),
-                       provider: provider, decode: nil, shouldInterpolate: true,
-                       intent: .defaultIntent)
-    }
-
-    @ViewBuilder
-    private var surface: some View {
-        if room.isOn, let image = gradientImage {
-            Image(decorative: image, scale: 2)
-                .resizable().interpolation(.high)
-                .accessibilityHidden(true)
-        } else {
-            // An inactive card is a small tint of the enclosing system material.
-            Rectangle().fill(Color.primary.opacity(0.055))
+    var body: some View {
+        ZStack {
+            if room.isOn {
+                let colors = RGB.softenedGradient(room.palette).map {
+                    Color(.sRGB, red: $0.red, green: $0.green, blue: $0.blue)
+                }
+                LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing)
+                LinearGradient(colors: [.black.opacity(0.06), .black.opacity(0.52)],
+                               startPoint: .top, endPoint: .bottom)
+            } else {
+                Color.white.opacity(0.055)
+            }
         }
-    }
-
-    private var fallback: some View {
-        surface.clipShape(UnevenRoundedRectangle(
+        .clipShape(UnevenRoundedRectangle(
             topLeadingRadius: topEdge ? 19 : 13,
             bottomLeadingRadius: bottomEdge ? 19 : 13,
             bottomTrailingRadius: bottomEdge ? 19 : 13,
             topTrailingRadius: topEdge ? 19 : 13,
             style: .continuous))
-    }
-
-    @ViewBuilder
-    var body: some View {
-        #if compiler(>=6.2)
-        if #available(macOS 26.0, *) {
-            surface.clipShape(ConcentricRectangle(
-                uniformTopCorners: topEdge ? .concentric(minimum: .fixed(19)) : .fixed(13),
-                uniformBottomCorners: bottomEdge ? .concentric(minimum: .fixed(19)) : .fixed(13)))
-        } else {
-            fallback
-        }
-        #else
-        fallback
-        #endif
     }
 }
 
@@ -162,7 +147,7 @@ struct WidgetCard: View {
             HStack {
                 Link(destination: URL(string: "huewidget://panel")!.appendingPathComponent(room.id)) {
                     RoomName(room: room)
-                }
+                }.buttonStyle(.plain)
                 if let savedAt, topEdge {
                     VStack(spacing: 0) {
                         Text("Saved")
@@ -193,10 +178,36 @@ struct WidgetCard: View {
             }
             .frame(height: 23)
             .background { Track(level: room.level) }
-            .invalidatableContent()
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.horizontal, 11).padding(.top, 8).padding(.bottom, 3)
         .background { WidgetCardSurface(room: room, topEdge: topEdge, bottomEdge: bottomEdge) }
+    }
+}
+
+struct RoomsLayout: View {
+    let entry: Snapshot
+    let count: Int
+
+    var body: some View {
+        VStack(spacing: 7) {
+            if entry.rooms.isEmpty {
+                Link(destination: URL(string: "huewidget://settings")!) {
+                    Label(entry.message ?? "Open Hue Widget to refresh rooms.", systemImage: "lightbulb")
+                        .font(.headline).foregroundStyle(.white).multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }.buttonStyle(.plain)
+            } else {
+                ForEach(entry.rooms.prefix(count)) { room in
+                    WidgetCard(room: room, savedAt: entry.savedAt,
+                               topEdge: room.id == entry.rooms.first?.id,
+                               bottomEdge: room.id == entry.rooms.prefix(count).last?.id)
+                }
+            }
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .environment(\.colorScheme, .dark)
     }
 }
 
@@ -205,29 +216,15 @@ struct WidgetContent: View {
     @Environment(\.widgetFamily) var family
 
     var body: some View {
-        GeometryReader { geo in
-            let count = family == .systemMedium ? 2 : 4
-            let height = (geo.size.height - 16 - CGFloat(count - 1) * 7) / CGFloat(count)
-            VStack(spacing: 7) {
-                if let message = entry.message {
-                    Link(destination: URL(string: "huewidget://settings")!) {
-                        Label(message, systemImage: "lightbulb").font(.headline).foregroundStyle(.primary)
-                    }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    ForEach(entry.rooms) { room in
-                        WidgetCard(room: room, savedAt: entry.savedAt,
-                                   topEdge: room.id == entry.rooms.first?.id,
-                                   bottomEdge: entry.rooms.count == count && room.id == entry.rooms.last?.id)
-                            .frame(height: height)
-                    }
-                }
-            }.padding(8)
-        }
-        .containerBackground(.ultraThinMaterial, for: .widget)
-        .environment(\.colorScheme, .dark)
+        RoomsLayout(entry: entry, count: family == .systemMedium ? 2 : 4)
+            .containerBackground(for: .widget) {
+                Color(nsColor: .windowBackgroundColor).opacity(0.88)
+                    .environment(\.colorScheme, .dark)
+            }
     }
 }
 
+#if !HUE_RENDER_CHECK
 @main
 struct HueRoomsWidget: Widget {
     var body: some WidgetConfiguration {
@@ -240,3 +237,4 @@ struct HueRoomsWidget: Widget {
         .contentMarginsDisabled()
     }
 }
+#endif

@@ -31,3 +31,9 @@ jobs:
             test "$app_version" = "$widget_version"
             echo "$key: $widget_version (app and widget)"
           done
+      - name: Check medium and large SwiftUI widget renders
+        run: |
+          xcrun swiftc -parse-as-library -D HUE_RENDER_CHECK -target "$(uname -m)-apple-macosx14.0" \
+            Sources/HueCore/*.swift Sources/HueWidget/RoomArt.swift Widget/RoomsWidget.swift \
+            Tests/RenderChecks/WidgetRender.swift -o .build/widget-render
+          .build/widget-render

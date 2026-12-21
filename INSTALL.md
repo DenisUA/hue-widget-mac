@@ -39,7 +39,7 @@ Click the bulb to refresh after connecting. If the panel works and the widget st
 - Updating an address through **Update IP** preserves the pinned certificate. A replacement bridge or certificate change requires explicit pairing again. Verify the new address and device first.
 - **Forget** removes the local Keychain credentials and room snapshot. Revoke the application separately on the bridge if needed. Do not paste keys or unredacted bridge responses into issues.
 - To update, quit via the panel context menu, run `git pull --ff-only` in this checkout and repeat the install command. The previous app is moved under .build/Xcode.
-- When upgrading from 0.1.0, remove the old widget and add the current **Hue Rooms** from Edit Widgets. Set the page again if needed. The version in the new gallery name must be visible; relaunching the companion alone does not replace an old widget timeline. Pairing is preserved. Upgrades from 0.1.1 or 0.1.2 to 0.1.3 keep the existing widget.
+- When upgrading from 0.1.0, remove the old widget and add the current **Hue Rooms** from Edit Widgets. Set the page again if needed. The version in the new gallery name must be visible; relaunching the companion alone does not replace an old widget timeline. Pairing is preserved. Upgrades from 0.1.1 onwards keep the existing widget identity.
 - If the gallery still shows the old name after rebuilding and running the HueWidget scheme, check for multiple registered extension copies: `pluginkit -m -A -D -v -i com.github.denisua.HueWidget.rooms` (substitute your own bundle identifier if changed). Quit/delete obsolete app copies only after identifying their paths.
 - To remove, disable launch at login, forget the bridge, remove the widget, quit and delete ~/Applications/HueWidget.app.
 

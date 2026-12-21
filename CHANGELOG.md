@@ -1,5 +1,12 @@
 # Changes
 
+## 0.1.4 - Panel and widget updates
+
+- Open a nonactivating dimmer panel from the menu bar. Only toggle it closed when it is actually presented.
+- Follow the pointer during dragging, preserve the last drag sample and ignore stale per-lamp readings for up to two seconds after a successful write. Reload the widget even on an exact match.
+- Render the widget with SwiftUI gradients and flexible rows. Reuse fresh confirmed room snapshots and log timeline status and row count without room names.
+- Add macOS rendering checks for room names, symbols, dimmers and the empty-state message.
+
 ## 0.1.3 - Pinned event connections and widget recovery
 
 - Apply the saved certificate pin to both session and task authentication challenges. Use a dedicated delegate for the event connection and fall back to pinned room reads every 30 seconds if stream authentication fails.
