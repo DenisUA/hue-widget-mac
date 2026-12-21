@@ -29,8 +29,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         self.item = item
         if let button = item.button {
-            button.image = NSImage(systemSymbolName: "lightbulb", accessibilityDescription: "Hue Widget")
-            button.toolTip = "Hue Widget \(HueWidgetIdentity.version) · Right-click for Settings"
+            button.image = NSImage(systemSymbolName: "lightbulb", accessibilityDescription: "Hue Light Widget")
+            button.toolTip = "Hue Light Widget \(HueWidgetIdentity.version) · Right-click for Settings"
             button.target = self
             button.action = #selector(clicked)
             button.sendAction(on: [.leftMouseDown, .rightMouseDown])
@@ -93,7 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
             let window = NSWindow(contentViewController: NSHostingController(rootView: view))
             window.styleMask = [.titled, .closable]
-            window.title = "Hue Widget Settings"
+            window.title = "Hue Light Widget Settings"
             window.appearance = NSAppearance(named: .darkAqua)
             window.isReleasedWhenClosed = false
             window.center()

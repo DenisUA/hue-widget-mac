@@ -1,4 +1,4 @@
-# Hue Widget for Mac
+# Hue Light Widget for Mac
 
 Control the rooms on a square Philips Hue Bridge from macOS Notification Center. The companion menu bar app adds continuous dimming. This independent project uses SwiftUI, WidgetKit, App Intents, AppKit and the local Hue API v2.
 

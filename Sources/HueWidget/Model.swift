@@ -171,7 +171,7 @@ final class Model: ObservableObject {
 
     func widgetReport() async -> String {
         let version = HueWidgetIdentity.version
-        var lines = ["Hue Widget " + version, "App rooms: " + String(rooms.count)]
+        var lines = ["Hue Light Widget " + version, "App rooms: " + String(rooms.count)]
         if let publishFailure { lines.append("Snapshot failed: " + publishFailure) }
         do {
             if let pairing {

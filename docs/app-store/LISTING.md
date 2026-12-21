@@ -4,7 +4,7 @@ Copy-ready metadata for the first public release. Based on the 1.0.0 release can
 
 | Field | Value |
 | --- | --- |
-| Name | Hue Widget |
+| Name | Hue Light Widget |
 | Subtitle | Smart lighting on your Mac |
 | Primary language | English (U.S.) |
 | Platform | macOS |
@@ -34,7 +34,7 @@ Your rooms, their colors, and the right amount of light. Control your smart ligh
 
 Control your Philips Hue lights without leaving your Mac.
 
-Hue Widget brings your rooms into macOS Notification Center and your menu bar. See your lights at a glance, change brightness, or switch an entire room on or off without opening a separate lighting app.
+Hue Light Widget brings your rooms into macOS Notification Center and your menu bar. See your lights at a glance, change brightness, or switch an entire room on or off without opening a separate lighting app.
 
 MAKE YOURSELF AT HOME
 - Add medium widgets for up to two rooms or large widgets for up to four.
@@ -46,7 +46,7 @@ LIGHT AT YOUR FINGERTIPS
 - Adjust brightness in ten-percent steps using the plus and minus buttons, or tap a brightness mark directly.
 - Switch the entire room on or off.
 - Open the menu bar panel for finer, continuous brightness control.
-- Optionally launch Hue Widget when you log in.
+- Optionally launch Hue Light Widget when you log in.
 
 DESIGNED FOR PRIVACY
 No app account, advertising, analytics or developer-operated cloud service. The app communicates directly with your bridge over your local network and stores its pairing information in your Mac's Keychain.
@@ -56,7 +56,7 @@ A square Philips Hue Bridge with current firmware, configured rooms, and compati
 
 macOS manages widget refresh timing. The colors displayed are an approximation of the bridge's reported lighting state.
 
-Hue Widget is an independent, open-source project, not an official Philips Hue or Signify product. Philips Hue is a trademark of its respective owner.
+Hue Light Widget is an independent, open-source project, not an official Philips Hue or Signify product. Philips Hue is a trademark of its respective owner.
 
 ## Keywords
 lighting,smart home,dimmer,brightness,rooms,menu bar,lamps,home automation,light control
@@ -71,4 +71,4 @@ Initial Mac App Store release: configurable room widgets, ten-step brightness co
 - Age-rating questionnaire: answer from the current binary, not a guessed age rating. No user-generated public content, ads, chat, gambling, or unrestricted in-app web browsing are implemented.
 - Apple standard EULA unless the owner chooses a custom EULA. The source code remains MIT licensed.
 - Select distribution territories, complete trader self-assessment, and confirm legal seller/copyright name.
-- Verify that the chosen store name is available and permitted. A disclaimer does not establish rights to use another party's trademark. Obtain any permissions needed for both the title and Hue API use. A fallback title such as RoomGlow could be considered if necessary; the selected name remains Hue Widget.
+- Verify that the chosen store name is available and permitted. A disclaimer does not establish rights to use another party's trademark. Obtain any permissions needed for both the title and Hue API use. A fallback title such as RoomGlow could be considered if necessary; the selected name remains Hue Light Widget.

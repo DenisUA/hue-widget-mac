@@ -52,7 +52,7 @@ struct PanelView: View {
             Button("Settings…", action: settings)
             Button("Refresh") { model.refresh() }
             Divider()
-            Button("Quit Hue Widget") { NSApp.terminate(nil) }
+            Button("Quit Hue Light Widget") { NSApp.terminate(nil) }
         }
         .preferredColorScheme(.dark)
     }

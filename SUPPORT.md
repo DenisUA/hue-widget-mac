@@ -1,10 +1,10 @@
-# Hue Widget Support
+# Hue Light Widget Support
 
-Hue Widget is an independent macOS lighting controller for compatible Philips Hue hardware. It is not affiliated with Philips Hue or Signify.
+Hue Light Widget is an independent macOS lighting controller for compatible Philips Hue hardware. It is not affiliated with Philips Hue or Signify.
 
 ## Getting started
 
-1. Install Hue Widget from the Mac App Store once released, then open it from Applications. A lightbulb appears in your menu bar.
+1. Install Hue Light Widget from the Mac App Store once released, then open it from Applications. A lightbulb appears in your menu bar.
 2. Allow Local Network access if prompted. In Settings > Hue Bridge, check the discovered bridge address or enter its private IPv4 address.
 3. Press the physical link button on your square Hue Bridge, then select **Pair**.
 4. Select **Show Rooms**. Click the menu bar lightbulb for continuous brightness control.

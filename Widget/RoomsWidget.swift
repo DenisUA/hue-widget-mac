@@ -66,9 +66,9 @@ struct BoardRequest: Sendable {
     // Gallery and placeholder paths never open a socket.
     func snapshot() -> RoomBoard {
         do {
-            guard let pairing = try Vault.read() else { return board(message: "Open Hue Widget to pair your bridge.") }
+            guard let pairing = try Vault.read() else { return board(message: "Open Hue Light Widget to pair your bridge.") }
             guard let state = Vault.cachedRooms(for: pairing) else {
-                return board(message: "Open Hue Widget to sync rooms.")
+                return board(message: "Open Hue Light Widget to sync rooms.")
             }
             var result = board(state.rooms, saved: Date.now.timeIntervalSince(state.date) > 300)
             result.icons = (try? Vault.roomIcons(for: pairing)) ?? RoomIconPreferences()
@@ -108,12 +108,12 @@ struct BoardRequest: Sendable {
                         if let cached = Vault.cachedRooms(for: pairing), !cached.rooms.isEmpty {
                             entry = board(cached.rooms, saved: true)
                         } else {
-                            entry = board(message: "Bridge unavailable. Open Hue Widget to reconnect.")
+                            entry = board(message: "Bridge unavailable. Open Hue Light Widget to reconnect.")
                         }
                     }
                 }
             } else {
-                entry = board(message: "Open Hue Widget to pair your bridge.")
+                entry = board(message: "Open Hue Light Widget to pair your bridge.")
             }
         } catch {
             entry = board(message: "Cannot access the shared Keychain. Check signing in Xcode.")
@@ -252,7 +252,7 @@ private actor WidgetConnection {
 
     func send(_ action: Action, to group: String) async throws {
         guard let pairing = try Vault.read() else {
-            throw BridgeFailure(message: "Pair your bridge in Hue Widget.")
+            throw BridgeFailure(message: "Pair your bridge in Hue Light Widget.")
         }
         // Actor methods are reentrant at await. Chain the writes so that rapid
         // taps cannot read the same starting level or arrive out of order.

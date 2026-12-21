@@ -4,11 +4,11 @@ Draft notes for App Store Connect. Do not submit until the physical demonstratio
 
 ## Notes for reviewer (copy-ready after attaching video)
 
-Hue Widget is a native macOS menu bar application with an embedded WidgetKit extension. It controls Philips Hue lights via the local Hue Bridge API. The app has no account, login, subscription, or developer-operated backend.
+Hue Light Widget is a native macOS menu bar application with an embedded WidgetKit extension. It controls Philips Hue lights via the local Hue Bridge API. The app has no account, login, subscription, or developer-operated backend.
 
 Required equipment: a square Philips Hue Bridge with current firmware, at least one configured room and compatible lights on a network reachable by the review Mac. A private IPv4 address is required. The original round bridge is not supported.
 
-1. Launch Hue Widget. Locate the lightbulb in the menu bar. On first launch the Settings window opens.
+1. Launch Hue Light Widget. Locate the lightbulb in the menu bar. On first launch the Settings window opens.
 2. Grant Local Network access if prompted. In the Hue Bridge tab, select the discovered bridge or enter its private IPv4 address.
 3. Press the physical link button on the bridge and click Pair. Select Show Rooms.
 4. In the menu bar panel, toggle a room and drag its brightness slider. The physical lights respond to the commands.

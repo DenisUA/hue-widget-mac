@@ -2,6 +2,8 @@
 
 ## 1.0.0 - Release candidate
 
+- Use Hue Light Widget as the public product name; keep the production signing IDs unchanged.
+
 - Add approved graphite three-bar app icon and macOS asset catalog.
 - Prepare App Store metadata, privacy/support documentation and privacy manifest.
 - Include MIT license in application resources.

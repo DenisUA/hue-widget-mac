@@ -24,7 +24,7 @@ if [[ -e "$target" ]]; then
     current=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$target/Contents/Info.plist")
     [[ "$current" == "$id" ]] || { echo "Another app is already installed at $target." >&2; exit 3; }
     if pgrep -x HueWidget >/dev/null; then
-        echo "Quit Hue Widget from the panel's context menu and run this command again." >&2
+        echo "Quit Hue Light Widget from the panel's context menu and run this command again." >&2
         exit 4
     fi
     mv "$target" "$build/Previous-$(date +%s).app"
