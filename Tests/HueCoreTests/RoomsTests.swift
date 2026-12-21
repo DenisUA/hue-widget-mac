@@ -47,6 +47,45 @@ final class RoomsTests: XCTestCase {
         XCTAssertNil(RGB.chromaticity(x: 0.5, y: 0))
     }
 
+    func testGroupReadbackAfterDimmerDeadline() throws {
+        let lamps = Data(#"""
+        {"errors":[],"data":[{"id":"1","owner":{"rid":"a","rtype":"device"},
+         "on":{"on":true},"dimming":{"brightness":78},"color":{"xy":{"x":0.63,"y":0.30}}}]}
+        """#.utf8)
+        let groups = Data(#"""
+        {"errors":[],"data":[{"id":"other","on":{"on":false}},
+          {"id":"g","on":{"on":true},"dimming":{"brightness":29.9}}]}
+        """#.utf8)
+        let snapshot = try Rooms.decode(rooms: rooms, lights: lamps, groups: groups)
+        let fallback = try Rooms.decode(rooms: rooms, lights: lamps)
+        XCTAssertEqual(fallback[1].level, 78)
+        XCTAssertEqual(snapshot[1].palette, fallback[1].palette)
+        let now = ContinuousClock.now
+        var feedback = DimmerFeedback()
+        feedback.acknowledged(.brightness(30), group: "g", now: now)
+        XCTAssertTrue(feedback.reconcile(fallback, now: now + .seconds(1)).retry)
+        let stable = feedback.reconcile(snapshot, now: now + .seconds(3))
+        XCTAssertEqual(stable.rooms[1].level, 30)
+        XCTAssertFalse(stable.retry)
+        let off = Data(#"{"errors":[],"data":[{"id":"g","on":{"on":false},"dimming":{"brightness":78}}]}"#.utf8)
+        XCTAssertEqual(try Rooms.decode(rooms: rooms, lights: lamps, groups: off)[1].level, 0)
+        for unsupported in ["{}", #"{"errors":[{"description":"unsupported"}],"data":[]}"#,
+                            #"{"errors":[],"data":[{"id":"g","on":{"on":true}}]}"#] {
+            XCTAssertEqual(try Rooms.decode(rooms: rooms, lights: lamps, groups: Data(unsupported.utf8)), fallback)
+        }
+    }
+
+    func testSmallRoundingDoesNotBlockOtherRoomUpdates() {
+        let room = Room(id: "r", name: "Room", archetype: "other", group: "g", level: 49, palette: [.warm])
+        var feedback = DimmerFeedback()
+        feedback.acknowledged(.brightness(50), group: "g")
+        XCTAssertFalse(feedback.reconcile([room]).retry)
+        var off = room
+        off.level = 0
+        feedback.acknowledged(.brightness(1), group: "g")
+        XCTAssertTrue(feedback.reconcile([off]).retry)
+    }
+
     func testTenBrightnessDashes() {
         for step in 0...10 {
             let level = step * 10
@@ -57,9 +96,25 @@ final class RoomsTests: XCTestCase {
         XCTAssertEqual(BrightnessSteps.filled(1), 1)
         XCTAssertEqual(BrightnessSteps.filled(62), 6)
         XCTAssertEqual(BrightnessSteps.filled(69), 7)
-        XCTAssertEqual(BrightnessSteps.adjusted(62, increasing: true), 72)
+        XCTAssertEqual(BrightnessSteps.adjusted(62, increasing: true), 70)
         XCTAssertEqual(BrightnessSteps.adjusted(8, increasing: false), 0)
         XCTAssertEqual(BrightnessSteps.adjusted(95, increasing: true), 100)
+    }
+
+    func testEveryStartingLevelMovesExactlyOneVisibleDash() {
+        for level in 0...100 {
+            for up in [false, true] {
+                let next = BrightnessSteps.adjusted(level, increasing: up)
+                let expected = min(10, max(0, BrightnessSteps.filled(level) + (up ? 1 : -1)))
+                XCTAssertEqual(next, expected * 10)
+                XCTAssertEqual(BrightnessSteps.filled(next), expected)
+            }
+        }
+        var value = 62
+        for up in [false, false, false, true] {
+            value = BrightnessSteps.adjusted(value, increasing: up)
+        }
+        XCTAssertEqual(value, 40)
     }
 
     func testRepeatedStepsUseAcknowledgedLevelUntilExpiry() {

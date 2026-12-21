@@ -184,10 +184,26 @@ public enum Rooms {
         }
     }
 
-    public static func decode(rooms: Data, lights: Data) throws -> [Room] {
+    // Use the same grouped_light resource for readback and writes. Its
+    // members can still report the pre-transition state after a grouped PUT.
+    private struct Group: Decodable {
+        let id: String
+        let on: Lamp.Power?
+        let dimming: Lamp.Dimming?
+
+        func level(fallback: Int) -> Int {
+            guard let on else { return fallback }
+            guard on.on else { return 0 }
+            guard let value = dimming?.brightness else { return fallback }
+            return Int(min(100, max(1, value.rounded())))
+        }
+    }
+
+    public static func decode(rooms: Data, lights: Data, groups: Data? = nil) throws -> [Room] {
         let decoder = JSONDecoder()
         let areas = try decoder.decode(HueReply<Area>.self, from: rooms).checked()
         let lamps = try decoder.decode(HueReply<Lamp>.self, from: lights).checked()
+        let states = groups.flatMap { try? decoder.decode(HueReply<Group>.self, from: $0).checked() } ?? []
         return areas.map { area in
             let members = area.children.flatMap { child in
                 lamps.filter { child.rtype == "light" ? $0.id == child.rid : $0.owner.rid == child.rid }
@@ -197,10 +213,12 @@ public enum Rooms {
             let brightness = active.isEmpty ? 0 : min(100, max(1, Int(min(100, max(0, sum / Double(active.count))).rounded())))
             let palette = (active.isEmpty ? members : active).flatMap { $0.colors }
             let group = area.services.first { $0.rtype == "grouped_light" }?.rid
+            let state = states.first { $0.id == group }
+            let level = members.isEmpty ? 0 : (state?.level(fallback: brightness) ?? brightness)
             return Room(id: area.id, name: area.metadata.name,
                         archetype: area.metadata.archetype ?? "other",
                         group: members.isEmpty ? nil : group,
-                        level: brightness, palette: palette.isEmpty ? [.warm] : palette)
+                        level: level, palette: palette.isEmpty ? [.warm] : palette)
         }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 }
@@ -240,7 +258,9 @@ public struct DimmerFeedback: Sendable {
         for index in result.indices {
             guard let group = result[index].group, let target = targets[group] else { continue }
             let reported = result[index].level
-            if reported == target.value {
+            // Hue can round a value by one point. Never confuse off with 1%.
+            let quantized = reported > 0 && target.value > 0 && abs(reported - target.value) == 1
+            if reported == target.value || quantized {
                 targets[group] = nil
             } else {
                 result[index].level = target.value
@@ -251,8 +271,7 @@ public struct DimmerFeedback: Sendable {
     }
 }
 
-// The bridge can report levels between the ten visual ticks. Keep the exact
-// level for relative adjustments and round only when painting the indicator.
+// Use the same scale for drawing and stepping, including off and very dim lights.
 public enum BrightnessSteps {
     public static func filled(_ level: Int) -> Int {
         guard level > 0 else { return 0 }
@@ -260,7 +279,7 @@ public enum BrightnessSteps {
     }
 
     public static func adjusted(_ level: Int, increasing: Bool) -> Int {
-        let current = min(100, max(0, level))
-        return increasing ? min(100, current + 10) : max(0, current - 10)
+        let next = filled(level) + (increasing ? 1 : -1)
+        return max(0, min(10, next)) * 10
     }
 }

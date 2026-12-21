@@ -70,7 +70,7 @@ struct BoardRequest: Sendable {
     }
 
     func timeline() async -> Timeline<RoomBoard> {
-        let entry: RoomBoard
+        var entry: RoomBoard
         do {
             if let pairing = try Vault.read() {
                 let state = Vault.cachedRooms(for: pairing)
@@ -85,7 +85,10 @@ struct BoardRequest: Sendable {
                         // A response that crossed another write must not replace a newer snapshot.
                         let current = Vault.cachedRooms(for: pairing)
                         if current?.date == state?.date {
-                            try? Vault.remember(rooms, for: pairing)
+                            let latest = UserDefaults.standard.object(forKey: "lastControl") as? Date ?? .distantPast
+                            if latest == lastAction, Date.now.timeIntervalSince(latest) >= 2 {
+                                try? Vault.remember(rooms, for: pairing)
+                            }
                             entry = board(rooms)
                         } else {
                             entry = board(current?.rooms ?? rooms)
@@ -103,6 +106,18 @@ struct BoardRequest: Sendable {
             }
         } catch {
             entry = board(message: "Cannot access the shared Keychain. Check signing in Xcode.")
+        }
+        // A timeline can finish after a later tap, even in a new extension process.
+        // Overlay only acknowledged levels, without writing estimates to the shared cache.
+        if !entry.rows.isEmpty {
+            let rows = entry.rows.map { room -> Room in
+                var row = room
+                if let group = room.group, let value = RecentTap.level(group) {
+                    row.level = value
+                }
+                return row
+            }
+            entry = RoomBoard(rows, capacity: capacity, saved: entry.saved)
         }
         let status = entry.notice != nil ? "Setup" : (entry.saved ? "Saved" : "Ready")
         let receipt = WidgetReceipt(version: HueWidgetIdentity.version, count: entry.rows.count, status: status)
@@ -170,19 +185,37 @@ struct StepRoomLight: AppIntent {
     }
 }
 
-// Keep the pinned URLSession alive across clicks and timeline reads within
-// the extension process. Never reuse it after a pairing or address change.
+private enum RecentTap {
+    static func level(_ group: String) -> Int? {
+        guard let record = UserDefaults.standard.dictionary(forKey: "tap." + group),
+              let date = record["date"] as? Date,
+              (0..<2).contains(Date.now.timeIntervalSince(date)) else { return nil }
+        return record["level"] as? Int
+    }
+
+    static func record(_ command: RoomCommand, group: String) {
+        let key = "tap." + group
+        let defaults = UserDefaults.standard
+        let now = Date.now
+        switch command {
+        case .brightness(let value):
+            defaults.set(["level": value, "date": now] as [String: Any], forKey: key)
+        case .power:
+            defaults.removeObject(forKey: key)
+        }
+        defaults.set(now, forKey: "lastControl")
+    }
+}
+
 private actor WidgetConnection {
     static let shared = WidgetConnection()
     enum Action { case set(RoomCommand), step(Bool) }
     private var connection: (pairing: Pairing, bridge: Bridge)?
     private var queue: Task<Void, Error>?
-    private var feedback = DimmerFeedback()
 
     private func client(_ pairing: Pairing) throws -> Bridge {
         if let connection, connection.pairing == pairing { return connection.bridge }
         let bridge = try Bridge(pairing)
-        feedback = DimmerFeedback()
         connection = (pairing, bridge)
         return bridge
     }
@@ -207,9 +240,8 @@ private actor WidgetConnection {
         }
         queue = task
         try await task.value
-        // Do not block the next tap while Hue finishes the light transition.
-        try? await Task.sleep(for: .milliseconds(700))
-        HueWidgetIdentity.refreshBoards()
+        // WidgetKit requests a timeline when perform() returns. Avoid a second
+        // delayed reload for each tap, which could replay intermediate states.
     }
 
     private func apply(_ action: Action, to group: String, pairing: Pairing) async throws {
@@ -220,7 +252,7 @@ private actor WidgetConnection {
             command = absolute
         case .step(let increasing):
             let level: Int
-            if let recent = feedback.recentLevel(for: group) {
+            if let recent = RecentTap.level(group) {
                 level = recent
             } else {
                 // Use the actual room state even if WidgetKit is showing an old entry.
@@ -236,8 +268,7 @@ private actor WidgetConnection {
         }
         try await bridge.set(group, command)
         if connection?.bridge === bridge {
-            feedback.acknowledged(command, group: group)
-            UserDefaults.standard.set(Date.now, forKey: "lastControl")
+            RecentTap.record(command, group: group)
         }
     }
 }
@@ -325,12 +356,11 @@ struct BoardDimmer: View {
 
     @ViewBuilder
     private func step(increasing: Bool) -> some View {
-        let enabled = increasing ? level < 100 : level > 0
         let icon = Image(systemName: increasing ? "plus" : "minus")
             .font(.system(size: 15, weight: .semibold))
             .frame(width: 28, height: 28)
             .contentShape(Rectangle())
-        if let group, enabled {
+        if let group {
             Button(intent: StepRoomLight(group, increasing: increasing)) { icon }
                 .buttonStyle(.plain)
                 .accessibilityLabel(increasing ? "Brighten by 10 percent" : "Dim by 10 percent")

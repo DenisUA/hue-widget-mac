@@ -8,6 +8,10 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-15, macos-26]
+        configuration: [Release, Debug]
+    env:
+      CONFIGURATION: ${{ matrix.configuration }}
+      PRODUCTS: .build/Xcode/Build/Products/${{ matrix.configuration }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -18,12 +22,12 @@ jobs:
         run: swift test
       - name: Build the app and its Notification Center extension
         run: |
-          xcodebuild -project HueWidget.xcodeproj -scheme HueWidget -configuration Release \
+          xcodebuild -project HueWidget.xcodeproj -scheme HueWidget -configuration "$CONFIGURATION" \
             -destination 'platform=macOS' -derivedDataPath .build/Xcode CODE_SIGNING_ALLOWED=NO build
-          test -d .build/Xcode/Build/Products/Release/HueWidget.app/Contents/PlugIns/HueRooms.appex
+          test -d $PRODUCTS/HueWidget.app/Contents/PlugIns/HueRooms.appex
       - name: Verify embedded widget version
         run: |
-          app=.build/Xcode/Build/Products/Release/HueWidget.app
+          app=$PRODUCTS/HueWidget.app
           widget="$app/Contents/PlugIns/HueRooms.appex"
           for key in CFBundleShortVersionString CFBundleVersion; do
             app_version=$(/usr/libexec/PlistBuddy -c "Print :$key" "$app/Contents/Info.plist")
@@ -33,18 +37,23 @@ jobs:
           done
       - name: Verify shared intent linkage
         run: |
-          app=.build/Xcode/Build/Products/Release/HueWidget.app
+          app=$PRODUCTS/HueWidget.app
           shared="$app/Contents/Frameworks/HueRooms.framework"
           test -f "$shared/HueRooms"
           test -d "$shared/Resources/Metadata.appintents"
           for image in "$app/Contents/MacOS/HueWidget" "$app/Contents/PlugIns/HueRooms.appex/Contents/MacOS/HueRooms"; do
+            # Xcode can put the implementation in a sibling debug dylib.
+            if [ -f "$image.debug.dylib" ]; then image="$image.debug.dylib"; fi
             otool -L "$image" | grep -F '@rpath/HueRooms.framework/'
           done
+          macos="$app/Contents/PlugIns/HueRooms.appex/Contents/MacOS"
+          test "$macos/../../../../Frameworks/HueRooms.framework/HueRooms" -ef "$shared/HueRooms"
+          otool -l "$macos"/HueRooms* | grep -F '@executable_path/../../../../Frameworks'
       - name: Check medium and large SwiftUI widget renders
         run: |
-          frameworks="$PWD/.build/Xcode/Build/Products/Release/HueWidget.app/Contents/Frameworks"
+          frameworks="$PWD/$PRODUCTS/HueWidget.app/Contents/Frameworks"
           xcrun swiftc -parse-as-library -D HUE_RENDER_CHECK -target "$(uname -m)-apple-macosx14.0" \
-            -F .build/Xcode/Build/Products/Release -framework HueRooms -Xlinker -rpath -Xlinker "$frameworks" \
+            -F $PRODUCTS -framework HueRooms -Xlinker -rpath -Xlinker "$frameworks" \
             Sources/HueWidget/RoomArt.swift Widget/RoomsWidget.swift \
             Tests/RenderChecks/WidgetRender.swift -o .build/widget-render
           .build/widget-render
@@ -53,7 +62,7 @@ jobs:
       - name: Save example widget renders
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: room-boards-${{ matrix.os }}
+          name: room-boards-${{ matrix.os }}-${{ matrix.configuration }}
           path: widget-previews/*.png
           if-no-files-found: error
           retention-days: 5

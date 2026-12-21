@@ -1,5 +1,11 @@
 # Changes
 
+## 0.3.2 - Room brightness feedback
+
+- Step by one visible dash and keep both buttons available during rapid reversals.
+- Carry acknowledged steps across widget snapshots and remove duplicate delayed reloads.
+- Read group brightness for both controls and retain lamp palettes.
+
 ## 0.3.1 - Segmented brightness and shared widget configuration
 
 - Replace the Notification Center slider with ten clickable dashes and − / + controls. Keep the menu bar panel's continuous dimmer.

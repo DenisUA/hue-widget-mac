@@ -204,6 +204,7 @@ enum BridgeTransport {
         config.httpShouldSetCookies = false
         config.urlCredentialStorage = nil
         config.urlCache = nil
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
         config.tlsMinimumSupportedProtocolVersion = .TLSv12
         config.timeoutIntervalForRequest = self == .events ? 86_400 : 6
         return config
@@ -302,7 +303,11 @@ public final class Bridge: Sendable {
     public func rooms() async throws -> [Room] {
         async let rooms = fetch(request("/clip/v2/resource/room"))
         async let lights = fetch(request("/clip/v2/resource/light"))
-        return try await Rooms.decode(rooms: rooms, lights: lights)
+        // A bridge without group readback still has usable individual lights.
+        async let groups = try? fetch(request("/clip/v2/resource/grouped_light"))
+        let data = try await (rooms, lights, groups)
+        try Task.checkCancellation()
+        return try Rooms.decode(rooms: data.0, lights: data.1, groups: data.2)
     }
 
     public func set(_ group: String, _ command: RoomCommand) async throws {
