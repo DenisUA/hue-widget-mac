@@ -332,13 +332,13 @@ struct RoomBoardHost: View {
     }
 }
 
-#if !HUE_RENDER_CHECK
 struct HomeRooms: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: HueWidgetIdentity.kind, provider: HomeProvider()) { board in
             RoomBoardHost(board: board)
         }
-        .configurationDisplayName(Text("Hue Rooms \(HueWidgetIdentity.version)"))
+        // Interpolated Text here triggered a WidgetKit assertion on macOS 26.
+        .configurationDisplayName("Hue Rooms · Home")
         .description("Control the first two or four rooms on your Hue Bridge.")
         .supportedFamilies([.systemMedium, .systemLarge])
         .contentMarginsDisabled()
@@ -357,6 +357,7 @@ struct PagedRooms: Widget {
     }
 }
 
+#if !HUE_RENDER_CHECK
 @main
 struct HueBoards: WidgetBundle {
     var body: some Widget {

@@ -1,5 +1,10 @@
 # Changes
 
+## 0.2.1 - Widget startup
+
+- Use a fixed gallery name, **Hue Rooms · Home**, to avoid a WidgetKit assertion when constructing the interpolated name on macOS 26.
+- Exercise both widget configurations before checking the rendered cards in CI.
+
 ## 0.2.0 - New Notification Center widget
 
 - Replace the previous registration with **Hue Rooms** using a static configuration. Remove the old widget once and add the new one. For an independently selectable page use **Hue Rooms · Pages**.

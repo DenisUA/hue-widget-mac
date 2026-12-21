@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import WidgetKit
 
 // Exercise the same SwiftUI content as the extension without requiring a
 // signed WidgetKit installation, a real Keychain item or a Hue Bridge.
@@ -8,6 +9,11 @@ struct WidgetRender {
     @MainActor
     static func main() {
         _ = NSApplication.shared
+        // Evaluate the actual gallery configurations before rendering any cards.
+        // Rendering RoomBoardView alone bypasses WidgetKit metadata validation.
+        _ = HomeRooms().body
+        _ = PagedRooms().body
+        print("Home and Pages widget configurations constructed")
         let now = Date.now
         precondition(BoardRequest.isFresh(now, after: .distantPast, now: now))
         precondition(!BoardRequest.isFresh(now, after: now, now: now))
