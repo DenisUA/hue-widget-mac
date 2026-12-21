@@ -1,6 +1,6 @@
 # Mac App Store listing (English)
 
-Copy-ready metadata for the first public release. Based on the 0.4.0 implementation; confirm the release build against the checklist before submitting.
+Copy-ready metadata for the first public release. Based on the 1.0.0 release candidate (functionality from 0.4.0); confirm the release build against the checklist before submitting.
 
 | Field | Value |
 | --- | --- |
@@ -10,13 +10,15 @@ Copy-ready metadata for the first public release. Based on the 0.4.0 implementat
 | Platform | macOS |
 | Primary category | Utilities |
 | Secondary category | Lifestyle (optional) |
-| Proposed public version | 1.0.0 (current development build: 0.4.0 / 12) |
+| Public version candidate | 1.0.0 (build 13) |
 | SKU | hue-widget-mac |
 | Bundle ID | com.github.denisua.HueWidget |
 | Widget extension ID | com.github.denisua.HueWidget.rooms |
 | Minimum macOS | 14.0 (deployment target; verify on supported releases) |
 | Price | Free proposed, pending owner confirmation |
 | Release | Manual after approval |
+| Publishing team | FTL (existing paid organization account; verify legal seller name) |
+| Support email | hobbies.glides-2z@icloud.com |
 | Copyright | 2026 YDionis (existing MIT copyright; confirm legal rights holder) |
 | Support URL | https://github.com/DenisUA/hue-widget-mac/blob/main/SUPPORT.md |
 | Privacy Policy URL | https://github.com/DenisUA/hue-widget-mac/blob/main/PRIVACY.md |

@@ -28,9 +28,9 @@ Before uninstalling, forget the bridge and remove the widgets. Local system pref
 
 ## Support
 
-If you voluntarily communicate with the developer through GitHub, we use the information you provide to respond to your request. Public issues can be seen by other people and are subject to GitHub's privacy practices. Do not post bridge keys, private addresses, room names or unredacted diagnostic files. You can request removal of information you supplied by contacting the maintainer; public GitHub content is subject to GitHub's own controls and retention.
+If you voluntarily communicate with the developer by email or through GitHub, we use the information you provide to respond to your request. Public issues can be seen by other people and are subject to GitHub's privacy practices. Do not post bridge keys, private addresses, room names or unredacted diagnostic files. You can request removal of information you supplied by contacting the maintainer; public GitHub content is subject to GitHub's own controls and retention.
 
-Support and privacy requests: https://github.com/DenisUA/hue-widget-mac/blob/main/SUPPORT.md
+Support and privacy requests: hobbies.glides-2z@icloud.com. See also https://github.com/DenisUA/hue-widget-mac/blob/main/SUPPORT.md
 
 ## Changes
 

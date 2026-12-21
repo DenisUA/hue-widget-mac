@@ -29,6 +29,7 @@ Hue Widget is an independent macOS lighting controller for compatible Philips Hu
 
 ## Contact and feedback
 
+- Email: [hobbies.glides-2z@icloud.com](mailto:hobbies.glides-2z@icloud.com) (private support and privacy requests).
 - [Open a support issue](https://github.com/DenisUA/hue-widget-mac/issues)
 - [Source code and documentation](https://github.com/DenisUA/hue-widget-mac)
 - [Privacy Policy](PRIVACY.md)

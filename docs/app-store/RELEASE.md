@@ -1,6 +1,6 @@
 # Mac App Store release checklist
 
-Current baseline: 0.4.0 (build 12). This checklist is not a declaration of readiness. Do not submit or tag a public release until the open gates have been verified.
+Current release candidate: 1.0.0 (build 13), not yet signed or tested. This checklist is not a declaration of readiness. Do not submit or tag a public release until the open gates have been verified.
 
 ## Prepared in this repository
 - [x] English [listing](LISTING.md), provisional metadata and keywords.
@@ -12,20 +12,24 @@ Current baseline: 0.4.0 (build 12). This checklist is not a declaration of readi
 - [x] Privacy/support links in Settings; confirm on a real build.
 
 ## Owner decisions / account setup
-- [ ] Choose original app icon; approve name and obtain any necessary permissions for use of Hue branding/API. Confirm title availability in App Store Connect. MIT covers the source, not third-party trademarks.
-- [ ] Enroll in the Apple Developer Program (US$99/year or local price); accept current agreements. The free Personal Team cannot publish.
-- [ ] Confirm seller name, copyright holder, public support contact email and any legally required support address/phone; verify support contact information and privacy policy link without GitHub sign-in.
+- [x] Original app icon chosen (graphite tile, three warm gradient bars).
+- [ ] Approve name and obtain any necessary permissions for use of Hue branding/API. Confirm title availability in App Store Connect. MIT covers the source, not third-party trademarks.
+- [x] Owner confirmed existing paid FTL organization account.
+- [ ] Select FTL in Xcode and verify roles, membership and current agreements. The free Personal Team cannot publish.
+- [x] Public support email selected: hobbies.glides-2z@icloud.com.
+- [ ] Confirm seller name, copyright holder and any legally required support address/phone; verify support contact information and privacy policy link without GitHub sign-in.
 - [ ] Choose free or paid and distribution territories. If paid, complete applicable commercial agreements, banking and tax forms. Confirm EU DSA trader status; if applicable provide verified contact details. Do not commit these details without explicit permission.
 - [ ] Create the macOS app record with bundle ID com.github.denisua.HueWidget, SKU hue-widget-mac and English (U.S.). Register the extension ID and shared Keychain access group under the paid team. Check if development identifiers can be used under that team; do not casually change IDs.
 - [ ] Complete age-rating questionnaire, content rights questions, app privacy declaration and export-compliance questionnaire.
 
 ## Engineering gates (maintainer)
-- [ ] Finalize 1024 px icon source and macOS asset catalog, including required sizes; ensure original design and no third-party marks. Add category LSApplicationCategoryType (public.app-category.utilities).
-- [ ] Confirm first public version (proposed 1.0.0), increase build number, keep app and widget version fields in sync. Distinguish store distribution from Xcode development builds.
+- [x] Prepared 1024 px icon master from approved artwork and macOS asset catalog; added category LSApplicationCategoryType (public.app-category.utilities). Verify compiled icon on Mac.
+- [x] Candidate version 1.0.0 / 13 set in both app and widget.
+- [ ] Verify store distribution separately from Xcode development builds.
 - [ ] Audit privacy manifest and required-reason APIs across all embedded targets; validate app/archive and privacy report. Current app/extension use standard local preferences for version and recent command state, no collection or tracking. Proposed App Privacy answer: **Data Not Collected**, subject to final binary audit and Apple's definition. Support communications initiated outside the app are separate.
 - [ ] Review TLS implementation: HTTPS through URLSession, SHA-256 fingerprint using CryptoKit, system Keychain. Disclose encryption in the export questionnaire; only set ITSAppUsesNonExemptEncryption after confirming exemption and territory-specific documentation requirements.
 - [ ] Check App Store SDK/Xcode submission requirements at upload time. Build Release archive with current approved SDK. Verify sandbox, outgoing network, local-network usage text, Bonjour service, shared Keychain access entitlement, framework signing, and embedded WidgetKit extension. Verify universal architectures and macOS 14 compatibility before claiming them.
-- [ ] Ensure the MIT copyright/license is included in distributed binary resources.
+- [x] MIT license added to app resources; verify bundled license in signed archive.
 - [ ] Developer refresh/install shell scripts are development-only. They must not be packaged, invoked at runtime, or required after a store update. Use only Apple's installation and update pipeline.
 - [ ] Evaluate IPv6-only review compatibility (current bridge discovery and validation use private IPv4; cannot claim IPv6-only support). Seek clarification or implement compatibility if required.
 - [ ] Review initial pairing security (trust-on-first-use); confirm trusted-network guidance, strict certificate mismatch and redirect handling. Do not weaken TLS or expose bridge publicly.

@@ -1,5 +1,12 @@
 # Changes
 
+## 1.0.0 - Release candidate
+
+- Add approved graphite three-bar app icon and macOS asset catalog.
+- Prepare App Store metadata, privacy/support documentation and privacy manifest.
+- Include MIT license in application resources.
+- No changes to room control logic; distribution-signed testing remains pending.
+
 ## 0.4.0 - Room personalization
 
 - Add Rooms settings with 40 searchable system icons, including briefcase, laptop and badge for offices.
