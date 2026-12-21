@@ -50,6 +50,8 @@ final class Model: ObservableObject {
     @Published var error: String?
     @Published var focus: String?
     private var bridge: Bridge?
+    private var pairing: Pairing?
+    private var savedRooms: [Room]?
     private var stream: Task<Void, Never>?
     private var sleeping = false
     private var refreshTask: Task<Void, Never>?
@@ -67,7 +69,7 @@ final class Model: ObservableObject {
         }
         do {
             if let pairing = try Vault.read() {
-                connect(try Bridge(pairing), host: pairing.host)
+                connect(try Bridge(pairing), pairing: pairing)
             }
         } catch { self.error = error.localizedDescription }
     }
@@ -87,8 +89,9 @@ final class Model: ObservableObject {
             let client = try Bridge(pairing)
             let initial = try await client.rooms()
             try Vault.save(pairing)
-            connect(client, host: ip)
+            connect(client, pairing: pairing)
             rooms = initial
+            saveForWidget(initial)
             WidgetCenter.shared.reloadTimelines(ofKind: HueWidgetIdentity.kind)
         } catch { self.error = error.localizedDescription }
     }
@@ -104,6 +107,8 @@ final class Model: ObservableObject {
         pending = [:]
         previous = [:]
         rooms = []
+        pairing = nil
+        savedRooms = nil
         bridge = nil
         paired = false
         error = nil
@@ -118,9 +123,19 @@ final class Model: ObservableObject {
         } catch { self.error = error.localizedDescription }
     }
 
-    private func connect(_ client: Bridge, host: String) {
+    private func saveForWidget(_ incoming: [Room]) {
+        guard let pairing, savedRooms != incoming else { return }
+        // Do not turn a cache write failure into a failed live bridge request.
+        do {
+            try Vault.remember(incoming, for: pairing)
+            savedRooms = incoming
+        } catch { return }
+    }
+
+    private func connect(_ client: Bridge, pairing: Pairing) {
         reset()
-        self.host = host
+        self.pairing = pairing
+        self.host = pairing.host
         paired = true
         bridge = client
         refresh()
@@ -162,8 +177,17 @@ final class Model: ObservableObject {
                         await self?.event(from: client)
                     }
                 } catch {
-                    // A reset, late handshake or planned renewal ends only this subscription.
                     if Task.isCancelled { return }
+                    if EventRetry.requiresPolling(error) {
+                        // Do not keep retrying a rejected TLS stream. Use only
+                        // the standard pinned room API until the next wake/restart.
+                        while !Task.isCancelled {
+                            do { try await Task.sleep(for: .seconds(30)) } catch { return }
+                            guard let self, self.bridge === client, !Task.isCancelled else { return }
+                            self.refresh()
+                        }
+                        return
+                    }
                 }
                 guard !Task.isCancelled else { return }
                 reconnecting = true
@@ -187,6 +211,7 @@ final class Model: ObservableObject {
                 if delay > 0 { try await Task.sleep(for: .milliseconds(delay)) }
                 let incoming = try await bridge.rooms()
                 guard !Task.isCancelled, version == revision else { return }
+                saveForWidget(incoming)
                 if rooms != incoming || error != nil {
                     rooms = incoming
                     requestReload()

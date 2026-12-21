@@ -38,11 +38,12 @@ struct Snapshot: TimelineEntry {
     let date: Date
     let rooms: [Room]
     var message: String? = nil
+    var savedAt: Date? = nil
 }
 
 struct Provider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> Snapshot {
-        Snapshot(date: .now, rooms: PreviewRooms.all)
+        Snapshot(date: .now, rooms: Array(PreviewRooms.all.prefix(context.family == .systemMedium ? 2 : 4)))
     }
 
     func snapshot(for configuration: RoomPage, in context: Context) async -> Snapshot {
@@ -52,22 +53,42 @@ struct Provider: AppIntentTimelineProvider {
 
     func timeline(for configuration: RoomPage, in context: Context) async -> Timeline<Snapshot> {
         let current = await load(configuration, context)
-        return Timeline(entries: [current], policy: .after(.now.addingTimeInterval(900)))
+        let retry = current.savedAt != nil || current.message != nil
+        return Timeline(entries: [current], policy: .after(.now.addingTimeInterval(retry ? 300 : 900)))
     }
 
     private func load(_ configuration: RoomPage, _ context: Context) async -> Snapshot {
+        let count = context.family == .systemMedium ? 2 : 4
+        func page(_ rooms: [Room], savedAt: Date? = nil) -> Snapshot {
+            let index = min(max(1, configuration.page), 1000) - 1
+            let selected = Array(rooms.dropFirst(index * count).prefix(count))
+            let empty = rooms.isEmpty ? "No rooms reported by Hue." : "No rooms on this page. Edit the widget."
+            return Snapshot(date: .now, rooms: selected,
+                            message: selected.isEmpty ? empty : nil, savedAt: savedAt)
+        }
         do {
             guard let pairing = try Vault.read() else {
                 return Snapshot(date: .now, rooms: [], message: "Open Hue Widget to pair your bridge.")
             }
-            let rooms = try await Bridge(pairing).rooms()
-            let count = context.family == .systemMedium ? 2 : 4
-            let index = min(max(1, configuration.page), 1000) - 1
-            let selected = Array(rooms.dropFirst(index * count).prefix(count))
-            return Snapshot(date: .now, rooms: selected,
-                            message: selected.isEmpty ? "No rooms on this page. Edit the widget." : nil)
+            do {
+                let rooms = try await Bridge(pairing).rooms()
+                return page(rooms)
+            } catch {
+                if let backup = Vault.cachedRooms(for: pairing), !backup.rooms.isEmpty {
+                    return page(backup.rooms, savedAt: backup.date)
+                }
+                let message: String
+                if EventRetry.requiresPolling(error) {
+                    message = "Bridge certificate not verified. Check the bridge address in Hue Widget."
+                } else if let failure = error as? BridgeFailure {
+                    message = failure.message
+                } else {
+                    message = "Bridge unavailable. Check Wi-Fi or VPN, then open Hue Widget."
+                }
+                return Snapshot(date: .now, rooms: [], message: message)
+            }
         } catch {
-            return Snapshot(date: .now, rooms: [], message: "Bridge unavailable. Check Wi-Fi or VPN, then open Hue Widget.")
+            return Snapshot(date: .now, rooms: [], message: "Cannot read the Hue Keychain. Check signing for both targets.")
         }
     }
 }
@@ -81,7 +102,7 @@ struct WidgetCardSurface: View {
     let bottomEdge: Bool
 
     private var gradientImage: CGImage? {
-        let width = 512, height = 128
+        let width = 256, height = 64
         let pixels = RGB.widgetGradientRGBA(room.palette, width: width, height: height)
         guard let provider = CGDataProvider(data: pixels as CFData),
               let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
@@ -96,7 +117,7 @@ struct WidgetCardSurface: View {
     @ViewBuilder
     private var surface: some View {
         if room.isOn, let image = gradientImage {
-            Image(decorative: image, scale: 1)
+            Image(decorative: image, scale: 2)
                 .resizable().interpolation(.high)
                 .accessibilityHidden(true)
         } else {
@@ -132,6 +153,7 @@ struct WidgetCardSurface: View {
 
 struct WidgetCard: View {
     let room: Room
+    let savedAt: Date?
     let topEdge: Bool
     let bottomEdge: Bool
 
@@ -140,6 +162,14 @@ struct WidgetCard: View {
             HStack {
                 Link(destination: URL(string: "huewidget://panel")!.appendingPathComponent(room.id)) {
                     RoomName(room: room)
+                }
+                if let savedAt, topEdge {
+                    VStack(spacing: 0) {
+                        Text("Saved")
+                        Text(savedAt, style: .relative)
+                    }.font(.caption2).foregroundStyle(room.ink).lineLimit(1)
+                        .accessibilityLabel("Last known state")
+                        .accessibilityValue(Text(savedAt, style: .relative))
                 }
                 Button(intent: ChangeRoom(room.group, room.isOn ? 0 : -1)) {
                     PowerSwitch(on: room.isOn)
@@ -181,11 +211,11 @@ struct WidgetContent: View {
             VStack(spacing: 7) {
                 if let message = entry.message {
                     Link(destination: URL(string: "huewidget://settings")!) {
-                        Label(message, systemImage: "lightbulb").font(.headline)
+                        Label(message, systemImage: "lightbulb").font(.headline).foregroundStyle(.primary)
                     }.frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ForEach(entry.rooms) { room in
-                        WidgetCard(room: room,
+                        WidgetCard(room: room, savedAt: entry.savedAt,
                                    topEdge: room.id == entry.rooms.first?.id,
                                    bottomEdge: entry.rooms.count == count && room.id == entry.rooms.last?.id)
                             .frame(height: height)

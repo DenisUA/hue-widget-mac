@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.3 - Pinned event connections and widget recovery
+
+- Apply the saved certificate pin to both session and task authentication challenges. Use a dedicated delegate for the event connection and fall back to pinned room reads every 30 seconds if stream authentication fails.
+- Preserve the last confirmed room list in the shared Keychain. If the widget cannot reach the bridge, label the saved state and its age. Distinguish connection, certificate, Keychain and empty-page errors.
+- Reduce the gradient image size per card. Keep the 0.1.1 widget identity and existing pairing.
+
 ## 0.1.2 - Bridge connection stability
 
 - Separate the long-lived Hue event stream from short room and dimmer requests. Allow idle periods beyond two minutes, limit the initial handshake and renew the subscription every six hours.

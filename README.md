@@ -25,6 +25,6 @@ The gradient represents reported color stops. Screen gamut, lamp output, dynamic
 
 ## Privacy
 
-No analytics, third-party packages or cloud service in the app. Discovery uses Bonjour. Credentials are stored locally in Keychain. The app uses private IPv4 addresses, rejects HTTP redirects and pins the bridge certificate on first pairing. Pair on a trusted network after checking the bridge IP. Use a home VPN away from home. See [installation and security notes](INSTALL.md).
+No analytics, third-party packages or cloud service in the app. Discovery uses Bonjour. Credentials and a separate last confirmed room snapshot are stored locally in the shared Keychain. A widget marked **Saved** shows that snapshot and its age if a live read fails. Forgetting the bridge clears both items. If stream authentication fails, the app checks the pinned room API every 30 seconds until wake or relaunch. The app uses private IPv4 addresses, rejects HTTP redirects and pins the bridge certificate on first pairing. Pair on a trusted network after checking the bridge IP. Use a home VPN away from home. See [installation and security notes](INSTALL.md).
 
 Philips Hue is a trademark of its respective owner. This project is unaffiliated with Signify.

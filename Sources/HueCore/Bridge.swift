@@ -25,11 +25,11 @@ public struct Pairing: Codable, Sendable {
 }
 
 public enum Vault {
-    private static func query() -> [String: Any] {
+    private static func query(_ account: String = "primary") -> [String: Any] {
         var attributes: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: "HueWidget.localBridge",
-            kSecAttrAccount as String: "primary"
+            kSecAttrAccount as String: account
         ]
         if let group = Bundle.main.object(forInfoDictionaryKey: "HueAccessGroup") as? String,
            !group.isEmpty {
@@ -46,20 +46,28 @@ public enum Vault {
     }
 
     public static func read() throws -> Pairing? {
-        var q = query()
+        guard let data = try readData("primary") else { return nil }
+        return try JSONDecoder().decode(Pairing.self, from: data)
+    }
+
+    private static func readData(_ account: String) throws -> Data? {
+        var q = query(account)
         q[kSecReturnData as String] = true
         var result: CFTypeRef?
         let status = SecItemCopyMatching(q as CFDictionary, &result)
         if status == errSecItemNotFound { return nil }
         try check(status)
-        guard let data = result as? Data else { return nil }
-        return try JSONDecoder().decode(Pairing.self, from: data)
+        return result as? Data
     }
 
     public static func save(_ pairing: Pairing) throws {
-        let q = query()
+        try store(JSONEncoder().encode(pairing), account: "primary")
+    }
+
+    private static func store(_ data: Data, account: String) throws {
+        let q = query(account)
         let values: [String: Any] = [
-            kSecValueData as String: try JSONEncoder().encode(pairing),
+            kSecValueData as String: data,
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         ]
         let status = SecItemUpdate(q as CFDictionary, values as CFDictionary)
@@ -68,15 +76,51 @@ public enum Vault {
         } else { try check(status) }
     }
 
-    public static func clear() throws {
-        let result = SecItemDelete(query() as CFDictionary)
-        if result != errSecItemNotFound { try check(result) }
+    private static let cacheAccount = "rooms.v1"
+
+    public static func cachedRooms(for pairing: Pairing) -> SavedRooms? {
+        guard let data = try? readData(cacheAccount),
+              let saved = try? PropertyListDecoder().decode(SavedRooms.self, from: data),
+              saved.belongs(to: pairing) else { return nil }
+        return saved
     }
+
+    public static func remember(_ rooms: [Room], for pairing: Pairing) throws {
+        let saved = SavedRooms(rooms, for: pairing)
+        try store(PropertyListEncoder().encode(saved), account: cacheAccount)
+    }
+
+    public static func clear() throws {
+        for account in [cacheAccount, "primary"] {
+            let result = SecItemDelete(query(account) as CFDictionary)
+            if result != errSecItemNotFound { try check(result) }
+        }
+    }
+}
+
+// Stored separately from credentials, in the existing shared Keychain group.
+// A new pairing must never inherit the previous household's room names.
+public struct SavedRooms: Codable, Sendable {
+    private let identity: Data
+    public let rooms: [Room]
+    public let date: Date
+
+    private static func identity(for pairing: Pairing) -> Data {
+        Data(SHA256.hash(data: pairing.fingerprint + Data(pairing.key.utf8)))
+    }
+
+    init(_ rooms: [Room], for pairing: Pairing) {
+        self.rooms = rooms
+        self.identity = Self.identity(for: pairing)
+        self.date = .now
+    }
+
+    func belongs(to pairing: Pairing) -> Bool { identity == Self.identity(for: pairing) }
 }
 
 // A new, ephemeral session for each pairing. The only unpinned request is the
 // button-authorized POST /api. It never includes an existing application key.
-private final class BridgeTrust: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+final class BridgeTrust: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     let host: String
     private let lock = NSLock()
     private var pin: Data?
@@ -89,6 +133,17 @@ private final class BridgeTrust: NSObject, URLSessionTaskDelegate, @unchecked Se
 
     func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
                     completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        authenticate(challenge, completionHandler)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    didReceive challenge: URLAuthenticationChallenge,
+                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        authenticate(challenge, completionHandler)
+    }
+
+    private func authenticate(_ challenge: URLAuthenticationChallenge,
+                              _ completionHandler: (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
         let space = challenge.protectionSpace
         guard space.host == host, space.authenticationMethod == NSURLAuthenticationMethodServerTrust,
               let trust = space.serverTrust,
@@ -127,10 +182,25 @@ enum BridgeTransport {
         return config
     }
 
+    func session(using trust: BridgeTrust) -> URLSession {
+        URLSession(configuration: configuration, delegate: trust, delegateQueue: nil)
+    }
+
     static let renewal: Duration = .seconds(21_600)
 }
 
 public struct EventRetry: Sendable {
+    public static func requiresPolling(_ error: Error) -> Bool {
+        guard let code = (error as? URLError)?.code else { return false }
+        switch code {
+        case .serverCertificateUntrusted, .serverCertificateHasBadDate, .serverCertificateNotYetValid,
+             .serverCertificateHasUnknownRoot, .secureConnectionFailed, .userCancelledAuthentication:
+            return true
+        default:
+            return false
+        }
+    }
+
     private var delay = 2
     public init() {}
 
@@ -151,8 +221,7 @@ public final class Bridge: Sendable {
         self.key = key
         let delegate = BridgeTrust(host: ip, pin: pin)
         trust = delegate
-        session = URLSession(configuration: BridgeTransport.commands.configuration,
-                             delegate: delegate, delegateQueue: nil)
+        session = BridgeTransport.commands.session(using: delegate)
     }
 
     public convenience init(_ pairing: Pairing) throws {
@@ -180,7 +249,7 @@ public final class Bridge: Sendable {
     }
 
     private func fetch(_ req: URLRequest) async throws -> Data {
-        let (data, response) = try await session.data(for: req)
+        let (data, response) = try await session.data(for: req, delegate: trust)
         try Self.validate(response)
         return data
     }
@@ -218,13 +287,16 @@ public final class Bridge: Sendable {
 
     public func listen(connected: @escaping @Sendable () async -> Void = {},
                        _ changed: @escaping @Sendable () async -> Void) async throws {
-        let config = BridgeTransport.events.configuration
+        guard let pin = trust.fingerprint else {
+            throw BridgeFailure(message: "Missing bridge identity.")
+        }
         var req = request("/eventstream/clip/v2")
-        req.timeoutInterval = config.timeoutIntervalForRequest
+        req.timeoutInterval = BridgeTransport.events.configuration.timeoutIntervalForRequest
         req.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         // Preserve certificate pinning and redirect rejection. Cancelling this
         // session never interrupts a room update or a pending dimmer command.
-        let events = URLSession(configuration: config, delegate: trust, delegateQueue: nil)
+        let eventTrust = BridgeTrust(host: trust.host, pin: pin)
+        let events = BridgeTransport.events.session(using: eventTrust)
         try await Self.receiveEvents(req, in: events, connected: connected, changed: changed)
     }
 
@@ -243,7 +315,8 @@ public final class Bridge: Sendable {
         try Task.checkCancellation()
         let opening = cancelAfter(headerTimeout)
         defer { opening.cancel() }
-        let (bytes, response) = try await events.bytes(for: req)
+        // Pass the pinning delegate directly to the async task as well as the session.
+        let (bytes, response) = try await events.bytes(for: req, delegate: events.delegate as? URLSessionTaskDelegate)
         opening.cancel()
         try Task.checkCancellation()
         try Self.validate(response)
