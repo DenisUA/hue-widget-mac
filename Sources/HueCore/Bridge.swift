@@ -106,6 +106,19 @@ public enum Vault {
         try store(PropertyListEncoder().encode(saved), account: cacheAccount)
     }
 
+    private static let iconsAccount = "room.icons.v1"
+
+    public static func roomIcons(for pairing: Pairing) throws -> RoomIconPreferences {
+        guard let data = try readData(iconsAccount) else { return RoomIconPreferences() }
+        let saved = try PropertyListDecoder().decode(SavedRoomIcons.self, from: data)
+        return saved.belongs(to: pairing) ? saved.preferences : RoomIconPreferences()
+    }
+
+    public static func saveRoomIcons(_ preferences: RoomIconPreferences, for pairing: Pairing) throws {
+        let saved = SavedRoomIcons(preferences, for: pairing)
+        try store(PropertyListEncoder().encode(saved), account: iconsAccount)
+    }
+
     private static let receiptAccount = "board.receipt"
 
     public static func recordWidget(_ receipt: WidgetReceipt) throws {
@@ -118,11 +131,24 @@ public enum Vault {
     }
 
     public static func clear() throws {
-        for account in ["primary", cacheAccount, receiptAccount] {
+        for account in ["primary", cacheAccount, receiptAccount, iconsAccount] {
             let result = SecItemDelete(query(account) as CFDictionary)
             if result != errSecItemNotFound { try check(result) }
         }
     }
+}
+
+// Scope appearance choices to the bridge certificate, not its address or API key.
+struct SavedRoomIcons: Codable, Sendable {
+    private let identity: Data
+    let preferences: RoomIconPreferences
+
+    init(_ preferences: RoomIconPreferences, for pairing: Pairing) {
+        identity = pairing.fingerprint
+        self.preferences = preferences
+    }
+
+    func belongs(to pairing: Pairing) -> Bool { identity == pairing.fingerprint }
 }
 
 // Stored separately from credentials, in the existing shared Keychain group.

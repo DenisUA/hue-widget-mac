@@ -27,7 +27,8 @@ Alternatively, open HueWidget.xcodeproj. Set the project build setting HUE_ID to
 3. On your trusted home network press the physical link button and click **Pair** promptly. Choose **Show Rooms** and verify the cards.
 4. Click the clock → Edit Widgets → search for **Hue Rooms**. Add **Hue Rooms** in Medium (up to two rooms) or Large (up to four). Allow local network access for the widget if prompted.
 5. Click the first and last dashes to set 10% and 100%. Use − and + for ten-point steps. The last step down turns the room off. Click a room name for continuous dimming in the panel.
-6. Right-click **Hue Rooms** → **Edit Widget**. Choose **Rooms** to show only those rooms in selection order. Clear the selection to use **Page** again. Page 1 shows the first two or four rooms. Add another copy with Page 2 for the next group. If the picker is empty, open **Show Rooms** once to refresh the local room list.
+6. Right-click **Hue Rooms** → **Edit Widget**. Choose **Rooms** to show only those rooms in selection order. Clear the selection to use **Page** again. Page 1 shows the first two or four rooms. Add another copy with Page 2 for the next group. If the picker is empty, open **Show Rooms** once to refresh the local room list. For mixed widget sizes, use explicit selections to avoid overlapping pages.
+7. Right-click the bulb → **Settings → Rooms**, select a room, then select an icon or search the library. **Automatic** restores the Hue room type. Your choice is shared by every widget. **General** contains Launch at login and Widget Status.
 
 ## Away from home
 
@@ -39,7 +40,7 @@ Click the bulb to refresh after connecting. If the panel works and the widget st
 
 - Version 0.3.1 updates the Xcode project. If you have local signing edits, back up the project file with `git stash push -m "Local Hue signing" -- HueWidget.xcodeproj/project.pbxproj` before pulling. Re-select the same Team for HueWidget and HueRooms in Xcode. Keep the new project structure when reapplying any custom settings. Clean the build folder, then run the app. If a widget still uses a stale configuration, remove and re-add just that widget.
 - Updating an address through **Update IP** preserves the pinned certificate. A replacement bridge or certificate change requires explicit pairing again. Verify the new address and device first.
-- **Forget** removes the local Keychain credentials and room snapshot. Revoke the application separately on the bridge if needed. Do not paste keys or unredacted bridge responses into issues.
+- **Forget** removes the local Keychain credentials, room snapshot and icon choices. Revoke the application separately on the bridge if needed. Do not paste keys or unredacted bridge responses into issues.
 - To update, quit via the panel context menu, run `git pull --ff-only` in this checkout and repeat the install command. The previous app is moved under .build/Xcode.
 - When upgrading from **Hue Rooms · Home** or 0.1.x, remove that widget and add **Hue Rooms** once after launching the update. Existing **Hue Rooms · Pages** widgets keep their configuration identifier. Keep the same app bundle identifier and signing team to preserve pairing. If you already use Xcode, run the **HueWidget** scheme on **My Mac** after pulling the changes. The script uses a different bundle identifier.
 - If there are no cards, right-click the bulb and use **Widget Status**. Compare the app, shared cache and installed widget counts. **Last widget entry** shows what the extension most recently prepared, not whether macOS displayed it. Choose **Refresh Widget** to request another update.

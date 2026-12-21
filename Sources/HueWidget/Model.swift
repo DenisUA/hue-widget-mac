@@ -46,6 +46,8 @@ final class Discovery: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, 
 @MainActor
 final class Model: ObservableObject {
     @Published var rooms: [Room] = []
+    @Published private(set) var roomIcons = RoomIconPreferences()
+    @Published private(set) var roomIconError: String?
     @Published var host = ""
     @Published var paired = false
     @Published var busy = false
@@ -116,6 +118,8 @@ final class Model: ObservableObject {
         feedback = DimmerFeedback()
         widgetNeedsConfirmation = false
         rooms = []
+        roomIcons = RoomIconPreferences()
+        roomIconError = nil
         pairing = nil
         savedRooms = nil
         lastPublished = .distantPast
@@ -132,6 +136,26 @@ final class Model: ObservableObject {
             reset()
             HueWidgetIdentity.refreshBoards()
         } catch { self.error = error.localizedDescription }
+    }
+
+    var roomsForIconSettings: [Room] {
+        if !rooms.isEmpty { return rooms }
+        guard let pairing else { return [] }
+        return Vault.cachedRooms(for: pairing)?.rooms ?? []
+    }
+
+    func setRoomIcon(_ icon: RoomIcon?, roomID: String) {
+        guard let pairing, roomsForIconSettings.contains(where: { $0.id == roomID }) else { return }
+        var updated = roomIcons
+        updated.set(icon, for: roomID)
+        do {
+            try Vault.saveRoomIcons(updated, for: pairing)
+            roomIcons = updated
+            roomIconError = nil
+            HueWidgetIdentity.refreshBoards()
+        } catch {
+            roomIconError = error.localizedDescription
+        }
     }
 
     private func saveForWidget(_ incoming: [Room]) {
@@ -189,6 +213,9 @@ final class Model: ObservableObject {
     private func connect(_ client: Bridge, pairing: Pairing) {
         reset()
         self.pairing = pairing
+        do {
+            roomIcons = try Vault.roomIcons(for: pairing)
+        } catch { roomIconError = error.localizedDescription }
         self.host = pairing.host
         paired = true
         bridge = client

@@ -9,7 +9,7 @@ public struct ChooseRoomsPage: WidgetConfigurationIntent {
     public init() {}
     public static var title: LocalizedStringResource = "Hue Rooms"
     @Parameter(title: "Page", default: 1) public var number: Int
-    @Parameter(title: "Rooms", description: "Leave empty to show the selected page.",
+    @Parameter(title: "Rooms", description: "Choose rooms for this widget only. Leave empty to show the selected page.",
                size: [.systemMedium: .init(min: 0, max: 2), .systemLarge: .init(min: 0, max: 4)])
     public var rooms: [WidgetRoom]?
 }

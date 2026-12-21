@@ -102,6 +102,97 @@ public struct Room: Identifiable, Equatable, Sendable, Codable {
     }
 }
 
+// Local icon choices are independent of Hue's room state and never sent to a bridge.
+public struct RoomIcon: Hashable, Identifiable, Sendable {
+    public let symbol: String
+    public let title: String
+    public var id: String { symbol }
+
+    public static let catalog: [RoomIcon] = [
+        .init(symbol: "bed.double.fill", title: "Bedroom"),
+        .init(symbol: "sofa.fill", title: "Living Room"),
+        .init(symbol: "teddybear.fill", title: "Kids Room"),
+        .init(symbol: "briefcase.fill", title: "Office"),
+        .init(symbol: "laptopcomputer", title: "Workspace"),
+        .init(symbol: "person.crop.rectangle.fill", title: "Badge"),
+        .init(symbol: "desktopcomputer", title: "Desk"),
+        .init(symbol: "refrigerator.fill", title: "Kitchen"),
+        .init(symbol: "cooktop.fill", title: "Cooking"),
+        .init(symbol: "fork.knife", title: "Dining Room"),
+        .init(symbol: "cup.and.saucer.fill", title: "Coffee"),
+        .init(symbol: "shower.fill", title: "Bathroom"),
+        .init(symbol: "bathtub.fill", title: "Bath"),
+        .init(symbol: "washer.fill", title: "Laundry"),
+        .init(symbol: "dryer.fill", title: "Utility Room"),
+        .init(symbol: "house.fill", title: "Home"),
+        .init(symbol: "door.left.hand.closed", title: "Entrance"),
+        .init(symbol: "stairs", title: "Stairs"),
+        .init(symbol: "car.fill", title: "Garage"),
+        .init(symbol: "bicycle", title: "Bikes"),
+        .init(symbol: "leaf.fill", title: "Garden"),
+        .init(symbol: "tree.fill", title: "Yard"),
+        .init(symbol: "sun.max.fill", title: "Patio"),
+        .init(symbol: "moon.stars.fill", title: "Outside"),
+        .init(symbol: "dumbbell.fill", title: "Gym"),
+        .init(symbol: "gamecontroller.fill", title: "Gaming"),
+        .init(symbol: "tv.fill", title: "Cinema"),
+        .init(symbol: "book.fill", title: "Library"),
+        .init(symbol: "music.note", title: "Music"),
+        .init(symbol: "guitars.fill", title: "Studio"),
+        .init(symbol: "paintpalette.fill", title: "Art Room"),
+        .init(symbol: "camera.fill", title: "Photography"),
+        .init(symbol: "pawprint.fill", title: "Pets"),
+        .init(symbol: "chair.lounge.fill", title: "Lounge"),
+        .init(symbol: "shippingbox.fill", title: "Storage"),
+        .init(symbol: "wrench.and.screwdriver.fill", title: "Workshop"),
+        .init(symbol: "lamp.desk.fill", title: "Desk Lamp"),
+        .init(symbol: "lamp.floor.fill", title: "Floor Lamp"),
+        .init(symbol: "lightbulb.fill", title: "General"),
+        .init(symbol: "sparkles", title: "Other")
+    ]
+
+    public static func automaticSymbol(for archetype: String) -> String {
+        switch archetype {
+        case "bedroom", "guest_room": return "bed.double.fill"
+        case "living_room", "lounge": return "sofa.fill"
+        case "office", "study": return "briefcase.fill"
+        case "kids_bedroom", "nursery": return "teddybear.fill"
+        case "kitchen": return "refrigerator.fill"
+        case "dining": return "fork.knife"
+        case "bathroom", "toilet": return "shower.fill"
+        case "garage", "carport": return "car.fill"
+        case "garden", "front_yard", "backyard": return "leaf.fill"
+        case "balcony", "terrace", "porch", "outdoor": return "sun.max.fill"
+        case "hallway", "front_door", "home": return "house.fill"
+        case "stairs", "upstairs", "downstairs": return "stairs"
+        case "laundry_room": return "washer.fill"
+        case "gym": return "dumbbell.fill"
+        case "gaming_room": return "gamecontroller.fill"
+        case "tv", "home_cinema": return "tv.fill"
+        default: return "lightbulb.fill"
+        }
+    }
+}
+
+public struct RoomIconPreferences: Codable, Equatable, Sendable {
+    private var choices: [String: String] = [:]
+
+    public init() {}
+
+    public func choice(for roomID: String) -> RoomIcon? {
+        guard let symbol = choices[roomID] else { return nil }
+        return RoomIcon.catalog.first { $0.symbol == symbol }
+    }
+
+    public func symbol(for room: Room) -> String {
+        choice(for: room.id)?.symbol ?? RoomIcon.automaticSymbol(for: room.archetype)
+    }
+
+    public mutating func set(_ icon: RoomIcon?, for roomID: String) {
+        choices[roomID] = icon.flatMap { RoomIcon.catalog.contains($0) ? $0.symbol : nil }
+    }
+}
+
 public enum RoomCommand: Equatable, Sendable, Codable {
     case power(Bool)
     case brightness(Int)

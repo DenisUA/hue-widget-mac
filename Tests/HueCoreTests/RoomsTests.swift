@@ -11,6 +11,61 @@ final class RoomsTests: XCTestCase {
     ]}
     """#.utf8)
 
+    func testRoomIconDefaultsAndCatalog() {
+        XCTAssertEqual(RoomIcon.catalog.count, 40)
+        XCTAssertEqual(Set(RoomIcon.catalog.map(\.id)).count, RoomIcon.catalog.count)
+        XCTAssertEqual(RoomIcon.automaticSymbol(for: "office"), "briefcase.fill")
+        XCTAssertEqual(RoomIcon.automaticSymbol(for: "study"), "briefcase.fill")
+        XCTAssertEqual(RoomIcon.automaticSymbol(for: "unknown"), "lightbulb.fill")
+        XCTAssertTrue(RoomIcon.catalog.contains { $0.symbol == "person.crop.rectangle.fill" })
+        XCTAssertTrue(RoomIcon.catalog.contains { $0.symbol == "laptopcomputer" })
+    }
+
+    func testRoomIconRoundTripRenameAndReset() throws {
+        let office = Room(id: "office-id", name: "Office", archetype: "office",
+                          group: "g", level: 40, palette: [.warm])
+        let other = Room(id: "other-id", name: "Office", archetype: "office",
+                          group: "g2", level: 40, palette: [.warm])
+        let icon = try XCTUnwrap(RoomIcon.catalog.first { $0.symbol == "laptopcomputer" })
+        var choices = RoomIconPreferences()
+        XCTAssertEqual(choices.symbol(for: office), "briefcase.fill")
+        choices.set(icon, for: office.id)
+        XCTAssertEqual(choices.symbol(for: other), "briefcase.fill")
+        let stored = try PropertyListEncoder().encode(choices)
+        var restored = try PropertyListDecoder().decode(RoomIconPreferences.self, from: stored)
+        let renamed = Room(id: office.id, name: "Studio", archetype: "other",
+                           group: "g", level: 70, palette: [.warm])
+        XCTAssertEqual(restored, choices)
+        XCTAssertEqual(restored.symbol(for: renamed), "laptopcomputer")
+        XCTAssertEqual(restored.choice(for: office.id), icon)
+        restored.set(nil, for: office.id)
+        XCTAssertNil(restored.choice(for: office.id))
+        XCTAssertEqual(restored.symbol(for: renamed), "lightbulb.fill")
+    }
+
+    func testUnknownStoredIconFallsBackToAutomatic() throws {
+        let room = Room(id: "r", name: "My room", archetype: "office",
+                        group: nil, level: 0, palette: [])
+        let data = Data(#"{"choices":{"r":"not.a.real.symbol"}}"#.utf8)
+        let decoded = try JSONDecoder().decode(RoomIconPreferences.self, from: data)
+        XCTAssertNil(decoded.choice(for: room.id))
+        XCTAssertEqual(decoded.symbol(for: room), "briefcase.fill")
+    }
+
+    func testRoomIconsFollowBridgeIdentityNotAddressOrAPIKey() throws {
+        let first = Pairing(host: "192.168.1.2", key: "old", fingerprint: Data([1, 2]))
+        var choices = RoomIconPreferences()
+        choices.set(RoomIcon.catalog.first, for: "r")
+        let stored = SavedRoomIcons(choices, for: first)
+        let roundTrip = try PropertyListDecoder().decode(SavedRoomIcons.self,
+            from: PropertyListEncoder().encode(stored))
+        XCTAssertEqual(roundTrip.preferences, choices)
+        XCTAssertTrue(roundTrip.belongs(to: first))
+        XCTAssertTrue(roundTrip.belongs(to: try first.moved(to: "192.168.1.3")))
+        XCTAssertTrue(roundTrip.belongs(to: Pairing(host: first.host, key: "new", fingerprint: first.fingerprint)))
+        XCTAssertFalse(roundTrip.belongs(to: Pairing(host: first.host, key: first.key, fingerprint: Data([3, 4]))))
+    }
+
     func testRoomPaletteAndMembership() throws {
         let lights = Data(#"""
         {"errors":[],"data":[

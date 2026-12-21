@@ -1,5 +1,12 @@
 # Changes
 
+## 0.4.0 - Room personalization
+
+- Add Rooms settings with 40 searchable system icons, including briefcase, laptop and badge for offices.
+- Store icon choices locally by room ID and bridge identity; automatic mode uses Hue room type.
+- Share appearance choices across the menu bar panel and any number of widgets. Keep existing room selections and page configurations.
+- Add tests for independent medium and large selections, icon persistence, system symbol availability and custom icon rendering.
+
 ## 0.3.3 - Reliable widget updates
 
 - Refresh newly signed Debug builds automatically and stop surviving old extension processes by executable path.

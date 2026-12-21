@@ -11,6 +11,7 @@ struct RoomBoard: TimelineEntry, Sendable {
     let notice: String?
     let saved: Bool
     let isPreview: Bool
+    var icons = RoomIconPreferences()
 
     init(_ rooms: [Room], capacity: Int, page: Int = 1, selectedIDs: [String] = [],
          notice: String? = nil, saved: Bool = false, date: Date = .now, isPreview: Bool = false) {
@@ -69,7 +70,9 @@ struct BoardRequest: Sendable {
             guard let state = Vault.cachedRooms(for: pairing) else {
                 return board(message: "Open Hue Widget to sync rooms.")
             }
-            return board(state.rooms, saved: Date.now.timeIntervalSince(state.date) > 300)
+            var result = board(state.rooms, saved: Date.now.timeIntervalSince(state.date) > 300)
+            result.icons = (try? Vault.roomIcons(for: pairing)) ?? RoomIconPreferences()
+            return result
         } catch {
             return board(message: "Cannot access the shared Keychain. Check signing in Xcode.")
         }
@@ -77,8 +80,10 @@ struct BoardRequest: Sendable {
 
     func timeline() async -> Timeline<RoomBoard> {
         var entry: RoomBoard
+        var loadedPairing: Pairing?
         do {
             if let pairing = try Vault.read() {
+                loadedPairing = pairing
                 let state = Vault.cachedRooms(for: pairing)
                 let lastAction = UserDefaults.standard.object(forKey: "lastControl") as? Date ?? .distantPast
                 let useLocal = state.map { Self.isFresh($0.date, after: lastAction, now: .now) } ?? false
@@ -124,6 +129,10 @@ struct BoardRequest: Sendable {
                 return row
             }
             entry = RoomBoard(rows, capacity: capacity, saved: entry.saved)
+        }
+        // Read appearance after the network read so a concurrent icon change is not lost.
+        if let pairing = loadedPairing {
+            entry.icons = (try? Vault.roomIcons(for: pairing)) ?? RoomIconPreferences()
         }
         let status = entry.notice != nil ? "Setup" : (entry.saved ? "Saved" : "Ready")
         let receipt = WidgetReceipt(version: HueWidgetIdentity.version, count: entry.rows.count, status: status)
@@ -400,10 +409,11 @@ struct RoomTile: View {
     let last: Bool
     let saved: Bool
     var isPreview = false
+    var customIcon: String? = nil
 
     private var titleLabel: some View {
         HStack(spacing: 12) {
-            Image(systemName: room.symbol)
+            Image(systemName: customIcon ?? room.symbol)
                 .font(.system(size: 20, weight: .semibold))
                 .frame(width: 30)
             Text(verbatim: room.name)
@@ -468,7 +478,8 @@ struct RoomBoardView: View {
             } else {
                 ForEach(board.rows) { row in
                     RoomTile(room: row, first: board.rows.first?.id == row.id,
-                             last: board.rows.last?.id == row.id, saved: board.saved, isPreview: board.isPreview)
+                             last: board.rows.last?.id == row.id, saved: board.saved,
+                             isPreview: board.isPreview, customIcon: board.icons.symbol(for: row))
                 }
             }
         }

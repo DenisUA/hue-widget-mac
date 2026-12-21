@@ -29,27 +29,7 @@ extension Room {
         return luma / Double(palette.count) > 0.59 ? .black.opacity(0.8) : .white
     }
 
-    var symbol: String {
-        switch archetype {
-        case "bedroom", "guest_room": return "bed.double.fill"
-        case "living_room", "lounge": return "sofa.fill"
-        case "office", "study": return "chair.lounge.fill"
-        case "kids_bedroom", "nursery": return "teddybear.fill"
-        case "kitchen": return "refrigerator.fill"
-        case "dining": return "fork.knife"
-        case "bathroom", "toilet": return "shower.fill"
-        case "garage", "carport": return "car.fill"
-        case "garden", "front_yard", "backyard": return "leaf.fill"
-        case "balcony", "terrace", "porch", "outdoor": return "sun.max.fill"
-        case "hallway", "front_door", "home": return "house.fill"
-        case "stairs", "upstairs", "downstairs": return "stairs"
-        case "laundry_room": return "washer.fill"
-        case "gym": return "dumbbell.fill"
-        case "gaming_room": return "gamecontroller.fill"
-        case "tv", "home_cinema": return "tv.fill"
-        default: return "lightbulb.fill"
-        }
-    }
+    var symbol: String { RoomIcon.automaticSymbol(for: archetype) }
 }
 
 struct RoomSurface: View {
@@ -100,9 +80,10 @@ struct RoomSurface: View {
 
 struct RoomName: View {
     let room: Room
+    var icon: String? = nil
     var body: some View {
         HStack(spacing: 14) {
-            Image(systemName: room.symbol)
+            Image(systemName: icon ?? room.symbol)
                 .font(.system(size: 21, weight: .semibold)).frame(width: 30)
             Text(room.name).font(.system(size: 17, weight: .semibold))
                 .lineLimit(1).minimumScaleFactor(0.72)

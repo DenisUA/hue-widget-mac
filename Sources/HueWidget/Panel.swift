@@ -29,7 +29,7 @@ struct PanelView: View {
                     ScrollView {
                         VStack(spacing: 11) {
                             ForEach(model.rooms) { room in
-                                RoomCard(room: room) { model.change(room, to: $0) }
+                                RoomCard(room: room, icon: model.roomIcons.symbol(for: room)) { model.change(room, to: $0) }
                                     .id(room.id)
                             }
                         }.padding(.bottom, 6)
@@ -60,6 +60,7 @@ struct PanelView: View {
 
 struct RoomCard: View {
     let room: Room
+    var icon: String? = nil
     let change: (RoomCommand) -> Void
     @GestureState private var dragging: Int?
 
@@ -70,7 +71,7 @@ struct RoomCard: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                RoomName(room: room)
+                RoomName(room: room, icon: icon)
                 Button { change(.power(!room.isOn)) } label: { PowerSwitch(on: room.isOn) }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Turn \(room.name) \(room.isOn ? "off" : "on")")
@@ -117,6 +118,28 @@ struct SettingsView: View {
     let openPanel: () -> Void
 
     var body: some View {
+        TabView {
+            bridgeSettings
+                .tabItem { Label("Hue Bridge", systemImage: "network") }
+            RoomIconSettingsView(model: model)
+                .tabItem { Label("Rooms", systemImage: "square.grid.2x2") }
+            generalSettings
+                .tabItem { Label("General", systemImage: "gearshape") }
+        }
+        .frame(width: 455, height: 470)
+        .onAppear { ip = model.host; discovery.start() }
+        .onDisappear { discovery.stop() }
+        .onChange(of: discovery.hosts) { _, hosts in
+            if ip.isEmpty, hosts.count == 1 { ip = hosts[0] }
+        }
+        .alert("Forget this bridge?", isPresented: $confirm) {
+            Button("Forget", role: .destructive) { model.forget() }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("This removes the local key and room icon choices. Pair again to reconnect.") }
+        .preferredColorScheme(.dark)
+    }
+
+    private var bridgeSettings: some View {
         Form {
             Section("Hue Bridge") {
                 if model.paired {
@@ -140,7 +163,15 @@ struct SettingsView: View {
                     if model.busy { ProgressView().controlSize(.small) }
                 }.disabled(model.busy)
                 if let error = model.error { Text(error).font(.callout).foregroundStyle(.orange) }
+                if model.paired {
+                    Button("Show Rooms", action: openPanel)
+                }
             }
+        }.formStyle(.grouped)
+    }
+
+    private var generalSettings: some View {
+        Form {
             Section {
                 Toggle("Launch at login", isOn: Binding(get: { launch }, set: { enabled in
                     do {
@@ -169,16 +200,113 @@ struct SettingsView: View {
                 }
             }
         }.formStyle(.grouped)
-        .frame(width: 455, height: 470)
-        .onAppear { ip = model.host; discovery.start() }
-        .onDisappear { discovery.stop() }
-        .onChange(of: discovery.hosts) { _, hosts in
-            if ip.isEmpty, hosts.count == 1 { ip = hosts[0] }
+    }
+}
+
+struct RoomIconSettingsView: View {
+    @ObservedObject var model: Model
+    @State private var selectedID: String?
+    @State private var search = ""
+
+    private var rooms: [Room] { model.roomsForIconSettings }
+    private var selected: Room? { rooms.first { $0.id == selectedID } ?? rooms.first }
+    private var filtered: [RoomIcon] {
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        return query.isEmpty ? RoomIcon.catalog : RoomIcon.catalog.filter {
+            $0.title.localizedCaseInsensitiveContains(query) || $0.symbol.localizedCaseInsensitiveContains(query)
         }
-        .alert("Forget this bridge?", isPresented: $confirm) {
-            Button("Forget", role: .destructive) { model.forget() }
-            Button("Cancel", role: .cancel) {}
-        } message: { Text("This removes the local key. Pair again to reconnect.") }
-        .preferredColorScheme(.dark)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if rooms.isEmpty {
+                Spacer()
+                Text(model.paired ? "No rooms available." : "Pair your Hue Bridge first.")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                if model.paired {
+                    Button("Refresh Rooms") { model.refresh() }.frame(maxWidth: .infinity)
+                }
+                Spacer()
+            } else {
+                HStack {
+                    Text("Rooms").font(.headline)
+                    Spacer()
+                    Button { model.refresh() } label: {
+                        Image(systemName: "arrow.clockwise")
+                    }.buttonStyle(.plain).help("Refresh Rooms").accessibilityLabel("Refresh Rooms")
+                }
+                ScrollView {
+                    VStack(spacing: 4) {
+                        ForEach(rooms) { room in
+                            Button {
+                                selectedID = room.id
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: model.roomIcons.symbol(for: room))
+                                        .font(.system(size: 18, weight: .medium))
+                                        .frame(width: 26)
+                                    Text(verbatim: room.name).lineLimit(1)
+                                    Spacer()
+                                    if model.roomIcons.choice(for: room.id) == nil {
+                                        Text("Automatic").font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                                        .foregroundStyle(.secondary)
+                                }
+                                .padding(8)
+                                .frame(maxWidth: .infinity)
+                                .background(selected?.id == room.id ? Color.accentColor.opacity(0.22) : Color.primary.opacity(0.04),
+                                            in: RoundedRectangle(cornerRadius: 8))
+                                .contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                            .accessibilityAddTraits(selected?.id == room.id ? .isSelected : [])
+                        }
+                    }
+                }.frame(maxHeight: 145)
+                if let room = selected {
+                    Divider()
+                    HStack {
+                        Text(verbatim: "Choose icon for " + room.name).font(.headline).lineLimit(1)
+                        Spacer()
+                        Button("Automatic") { model.setRoomIcon(nil, roomID: room.id) }
+                            .disabled(model.roomIcons.choice(for: room.id) == nil)
+                    }
+                    TextField("Search icons", text: $search)
+                        .textFieldStyle(.roundedBorder)
+                    ScrollView {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 6), spacing: 6) {
+                            ForEach(filtered) { icon in
+                                let chosen = model.roomIcons.symbol(for: room) == icon.symbol
+                                Button {
+                                    model.setRoomIcon(icon, roomID: room.id)
+                                } label: {
+                                    Image(systemName: icon.symbol)
+                                        .font(.system(size: 23, weight: .medium))
+                                        .frame(maxWidth: .infinity, minHeight: 45)
+                                        .background(chosen ? Color.accentColor.opacity(0.38) : Color.primary.opacity(0.07),
+                                                    in: RoundedRectangle(cornerRadius: 8))
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .help(icon.title)
+                                .accessibilityLabel(icon.title)
+                                .accessibilityAddTraits(chosen ? .isSelected : [])
+                            }
+                        }
+                        if filtered.isEmpty {
+                            Text("No matching icons.").foregroundStyle(.secondary).padding()
+                        }
+                    }
+                }
+                if let error = model.roomIconError {
+                    Text(verbatim: error).font(.caption).foregroundStyle(.orange)
+                }
+                Text("Icon choices apply to every Hue Rooms widget and the menu bar panel.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

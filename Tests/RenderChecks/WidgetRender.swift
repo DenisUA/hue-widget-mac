@@ -65,14 +65,34 @@ struct WidgetRender {
         precondition(deleted.rows.isEmpty && deleted.notice?.contains("Edit Widget") == true)
         let setup = RoomBoard([], capacity: 2, selectedIDs: picks, notice: "Pair")
         precondition(setup.notice == "Pair")
+        // Six arbitrary rooms, split between independent widget configurations.
+        let six = all + [
+            Room(id: "e", name: "Kitchen", archetype: "kitchen", group: "e", level: 80, palette: [.warm]),
+            Room(id: "f", name: "Workshop", archetype: "other", group: "f", level: 0, palette: [.warm])
+        ]
+        let top = RoomBoard(six, capacity: 4, selectedIDs: ["d", "b", "a", "f"])
+        let bottom = RoomBoard(six, capacity: 2, selectedIDs: ["e", "c"])
+        precondition(top.rows.map(\.id) == ["d", "b", "a", "f"])
+        precondition(bottom.rows.map(\.id) == ["e", "c"])
+        precondition(Set(top.rows.map(\.id)).isDisjoint(with: bottom.rows.map(\.id)))
+        precondition(RoomBoard(six, capacity: 4, page: 2).rows.map(\.id) == ["e", "f"])
+        precondition(RoomBoard(six, capacity: 2, page: 3).rows.map(\.id) == ["e", "f"])
+        precondition(RoomBoard(six, capacity: 2, selectedIDs: ["missing", "f"]).rows.map(\.id) == ["f"])
+        for icon in RoomIcon.catalog {
+            precondition(NSImage(systemSymbolName: icon.symbol, accessibilityDescription: nil) != nil,
+                         "Missing system symbol: " + icon.symbol)
+        }
+        print("Independent widget selections and all \(RoomIcon.catalog.count) system symbols checked")
         print("Board state, room selection, paging and command checks passed")
         for count in [2, 4] {
             let size = CGSize(width: 344, height: count == 2 ? 160 : 344)
             let rooms = Array(PreviewRooms.all.prefix(count))
             @MainActor func render(_ values: [Room], message: String? = nil, saved: Bool = false,
-                                    export: Bool = false, preview: Bool = false) -> Data {
-                let entry = preview ? BoardRequest.galleryBoard(capacity: count)
+                                    export: Bool = false, preview: Bool = false,
+                                    icons: RoomIconPreferences = RoomIconPreferences()) -> Data {
+                var entry = preview ? BoardRequest.galleryBoard(capacity: count)
                     : RoomBoard(values, capacity: count, notice: message, saved: saved)
+                if !preview { entry.icons = icons }
                 let content = RoomBoardView(board: entry)
                     .frame(width: size.width, height: size.height)
                     .background(Color(nsColor: .windowBackgroundColor))
@@ -108,6 +128,11 @@ struct WidgetRender {
                 print("Widget rows=\(count) \(feature): \(changed) changed channels")
                 precondition(changed > 100, "Invisible widget content: " + feature)
             }
+            var icons = RoomIconPreferences()
+            icons.set(RoomIcon.catalog.first { $0.symbol == "briefcase.fill" }, for: rooms[0].id)
+            verify(render(rooms, icons: icons), "custom room icon", comparedTo: original)
+            icons.set(nil, for: rooms[0].id)
+            precondition(render(rooms, icons: icons) == original, "Automatic icon must restore the original view")
             for index in rooms.indices {
                 var changed = rooms
                 let room = rooms[index]
