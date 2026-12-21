@@ -1,4 +1,5 @@
 import AppKit
+import HueRooms
 import SwiftUI
 import WidgetKit
 
@@ -10,6 +11,10 @@ struct WidgetRender {
     static func main() {
         _ = NSApplication.shared
         // Rendering RoomBoardView alone bypasses WidgetKit metadata validation.
+        // A saved configuration from 0.3.0 must resolve in the app as well as the extension.
+        let archived = "8HueRooms06ChooseB4PageV"
+        precondition(_typeByName(archived) == ChooseRoomsPage.self)
+        print("Resolved archived HueRooms.ChooseRoomsPage from the embedded framework")
         _ = HueRoomsWidget().body
         precondition(HueWidgetIdentity.kind == "HueRoomBoardPages")
         print("Hue Rooms widget configuration constructed")

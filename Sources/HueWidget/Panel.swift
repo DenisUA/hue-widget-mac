@@ -2,6 +2,8 @@ import SwiftUI
 import ServiceManagement
 #if SWIFT_PACKAGE
 import HueCore
+#else
+import HueRooms
 #endif
 
 struct PanelView: View {

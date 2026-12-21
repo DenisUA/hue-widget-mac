@@ -1,5 +1,6 @@
 import AppIntents
 import Foundation
+import HueRooms
 import OSLog
 import SwiftUI
 import WidgetKit

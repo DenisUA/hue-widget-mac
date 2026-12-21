@@ -3,6 +3,8 @@ import SwiftUI
 import WidgetKit
 #if SWIFT_PACKAGE
 import HueCore
+#else
+import HueRooms
 #endif
 
 enum HueWidgetIdentity {
@@ -15,33 +17,9 @@ enum HueWidgetIdentity {
     }
 }
 
-// Both targets need the configuration types so the app can decode installed widgets.
-struct ChooseRoomsPage: WidgetConfigurationIntent {
-    static var title: LocalizedStringResource = "Hue Rooms"
-    @Parameter(title: "Page", default: 1) var number: Int
-    @Parameter(title: "Rooms", description: "Leave empty to show the selected page.",
-               size: [.systemMedium: .init(min: 0, max: 2), .systemLarge: .init(min: 0, max: 4)])
-    var rooms: [WidgetRoom]?
-}
-
-struct WidgetRoom: AppEntity {
-    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Room"
-    static var defaultQuery = WidgetRoomQuery()
-    let id: String
-    let name: String
-    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
-}
-
-struct WidgetRoomQuery: EntityQuery {
-    func suggestedEntities() async throws -> [WidgetRoom] {
-        guard let pairing = try Vault.read(), let state = Vault.cachedRooms(for: pairing) else { return [] }
-        return state.rooms.map { WidgetRoom(id: $0.id, name: $0.name) }
-    }
-
-    func entities(for identifiers: [String]) async throws -> [WidgetRoom] {
-        let available = try await suggestedEntities()
-        return identifiers.compactMap { id in available.first { $0.id == id } }
-    }
+// Advertise the framework's intent metadata in both the app and the extension.
+struct IncludedRoomIntents: AppIntentsPackage {
+    static var includedPackages: [any AppIntentsPackage.Type] { [HueRoomIntents.self] }
 }
 
 extension Room {

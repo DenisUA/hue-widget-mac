@@ -3,6 +3,8 @@ import SwiftUI
 import WidgetKit
 #if SWIFT_PACKAGE
 import HueCore
+#else
+import HueRooms
 #endif
 
 final class Discovery: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, ObservableObject {

@@ -31,10 +31,21 @@ jobs:
             test "$app_version" = "$widget_version"
             echo "$key: $widget_version (app and widget)"
           done
+      - name: Verify shared intent linkage
+        run: |
+          app=.build/Xcode/Build/Products/Release/HueWidget.app
+          shared="$app/Contents/Frameworks/HueRooms.framework"
+          test -f "$shared/HueRooms"
+          test -d "$shared/Resources/Metadata.appintents"
+          for image in "$app/Contents/MacOS/HueWidget" "$app/Contents/PlugIns/HueRooms.appex/Contents/MacOS/HueRooms"; do
+            otool -L "$image" | grep -F '@rpath/HueRooms.framework/'
+          done
       - name: Check medium and large SwiftUI widget renders
         run: |
+          frameworks="$PWD/.build/Xcode/Build/Products/Release/HueWidget.app/Contents/Frameworks"
           xcrun swiftc -parse-as-library -D HUE_RENDER_CHECK -target "$(uname -m)-apple-macosx14.0" \
-            Sources/HueCore/*.swift Sources/HueWidget/RoomArt.swift Widget/RoomsWidget.swift \
+            -F .build/Xcode/Build/Products/Release -framework HueRooms -Xlinker -rpath -Xlinker "$frameworks" \
+            Sources/HueWidget/RoomArt.swift Widget/RoomsWidget.swift \
             Tests/RenderChecks/WidgetRender.swift -o .build/widget-render
           .build/widget-render
           mkdir -p widget-previews
