@@ -165,7 +165,7 @@ final class Model: ObservableObject {
             WidgetCenter.shared.getCurrentConfigurations { result in
                 switch result {
                 case .success(let widgets):
-                    let count = widgets.filter { $0.kind == HueWidgetIdentity.kind || $0.kind == HueWidgetIdentity.pages }.count
+                    let count = widgets.filter { $0.kind == HueWidgetIdentity.kind }.count
                     continuation.resume(returning: "Installed widgets: " + String(count))
                 case .failure:
                     continuation.resume(returning: "Could not read installed widgets.")

@@ -25,8 +25,9 @@ Alternatively, open HueWidget.xcodeproj. Set the project build setting HUE_ID to
 1. Allow Local Network access when macOS asks. Settings opens automatically on first launch. Right-click the bulb to reopen it.
 2. Check the discovered bridge address against the Hue app or your router. You can type its private IPv4 address if discovery does not cross VLANs.
 3. On your trusted home network press the physical link button and click **Pair** promptly. Choose **Show Rooms** and verify the cards.
-4. Click the clock → Edit Widgets → search for **Hue Rooms**. Add the large **Hue Rooms · Home** widget. Allow local network access for the widget if prompted.
-5. Click a switch and both ends of the track. Click a room name to drag the dimmer. The system widget accepts individual clicks in 10% steps. For multiple pages add **Hue Rooms · Pages** and use **Edit Widget** to choose a page.
+4. Click the clock → Edit Widgets → search for **Hue Rooms**. Add **Hue Rooms** in Medium (up to two rooms) or Large (up to four). Allow local network access for the widget if prompted.
+5. Click a switch and both ends of the track. Click a room name to drag the dimmer. The system widget accepts individual clicks in 10% steps.
+6. Right-click **Hue Rooms** → **Edit Widget**. Choose **Rooms** to show only those rooms in selection order. Clear the selection to use **Page** again. Page 1 shows the first two or four rooms. Add another copy with Page 2 for the next group. If the picker is empty, open **Show Rooms** once to refresh the local room list.
 
 ## Away from home
 
@@ -39,7 +40,7 @@ Click the bulb to refresh after connecting. If the panel works and the widget st
 - Updating an address through **Update IP** preserves the pinned certificate. A replacement bridge or certificate change requires explicit pairing again. Verify the new address and device first.
 - **Forget** removes the local Keychain credentials and room snapshot. Revoke the application separately on the bridge if needed. Do not paste keys or unredacted bridge responses into issues.
 - To update, quit via the panel context menu, run `git pull --ff-only` in this checkout and repeat the install command. The previous app is moved under .build/Xcode.
-- If upgrading from 0.1.x or recovering from a blank widget in 0.2.0, remove the old widget and add **Hue Rooms · Home** once after launching the updated app. Keep the same app bundle identifier and signing team to preserve pairing. If you already use Xcode, run the **HueWidget** scheme on **My Mac** after pulling the changes. The script uses a different bundle identifier.
+- When upgrading from **Hue Rooms · Home** or 0.1.x, remove that widget and add **Hue Rooms** once after launching the update. Existing **Hue Rooms · Pages** widgets keep their configuration identifier. Keep the same app bundle identifier and signing team to preserve pairing. If you already use Xcode, run the **HueWidget** scheme on **My Mac** after pulling the changes. The script uses a different bundle identifier.
 - If there are no cards, right-click the bulb and use **Widget Status**. Compare the app, shared cache and installed widget counts. **Last widget entry** shows what the extension most recently prepared, not whether macOS displayed it. Choose **Refresh Widget** to request another update.
 - If the gallery still shows the old name after rebuilding and running the HueWidget scheme, check for multiple registered extension copies: `pluginkit -m -A -D -v -i com.github.denisua.HueWidget.rooms` (substitute your own bundle identifier if changed). Quit/delete obsolete app copies only after identifying their paths.
 - To remove, disable launch at login, forget the bridge, remove the widget, quit and delete ~/Applications/HueWidget.app.

@@ -12,14 +12,14 @@ Control the rooms on a square Philips Hue Bridge from macOS Notification Center.
 | Click the track | Choose 0%, 10%, 20% and so on through 100%. The left end turns the room off. |
 | Click the switch | Toggle the entire room. Power on leaves brightness selection to Hue. |
 | Click the name or icon | Open a floating panel at the right edge with the selected room in view. Drag continuously to set any whole percentage. |
-| Add **Hue Rooms · Pages** and choose Edit Widget | Select a different page. The standard **Hue Rooms · Home** widget always starts on the first page. |
+| Right-click **Hue Rooms** → **Edit Widget** | Pick individual rooms or leave **Rooms** empty to use **Page** (default 1). |
 | Right-click the menu bar bulb | Open settings for bridge pairing, changing IP address and launch at login. |
 
 The system widget uses buttons along a single track. [WidgetKit interaction](https://developer.apple.com/documentation/widgetkit/adding-interactivity-to-widgets-and-live-activities) does not provide the continuous drag gesture a normal app receives. macOS controls widget refresh times, appearance overrides and the widget context menu.
 
 ## What the cards show
 
-Room names and membership come from Hue. Rooms are sorted by name. A lit room displays the mean brightness of its active lamps. A color gradient uses the points returned by the bridge in lamp order, with support for mirrored palettes. A soft color filter blends nearby stops across the width of each card to avoid narrow bands. White lights use an approximation of their color temperature. An off room keeps its palette for the next switch-on and uses a subtle tint over native macOS material. The Notification Center extension uses a native SwiftUI gradient and edge-aware corners. To check the version, open **Widget Status** in Settings.
+Room names and membership come from Hue. Pages use alphabetical order. A custom room selection takes precedence over the page number. A lit room displays the mean brightness of its active lamps. A color gradient uses the points returned by the bridge in lamp order, with support for mirrored palettes. A soft color filter blends nearby stops across the width of each card to avoid narrow bands. White lights use an approximation of their color temperature. An off room keeps its palette for the next switch-on and uses a subtle tint over native macOS material. The Notification Center extension uses a native SwiftUI gradient and edge-aware corners. To check the version, open **Widget Status** in Settings.
 
 The gradient represents reported color stops. Screen gamut, lamp output, dynamic effects and the proprietary Hue app rendering can differ. The widget never writes scene colors when dimming. The companion listens for bridge events while running and asks WidgetKit for updates. Click a room name for a fresh reading in the panel.
 

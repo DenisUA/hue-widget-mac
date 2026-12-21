@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 import WidgetKit
 #if SWIFT_PACKAGE
@@ -5,13 +6,41 @@ import HueCore
 #endif
 
 enum HueWidgetIdentity {
-    static let kind = "HueRoomBoard"
-    static let pages = "HueRoomBoardPages"
+    // Preserve the existing configurable widget and its saved page numbers.
+    static let kind = "HueRoomBoardPages"
     static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
 
     static func refreshBoards() {
         WidgetCenter.shared.reloadTimelines(ofKind: kind)
-        WidgetCenter.shared.reloadTimelines(ofKind: pages)
+    }
+}
+
+// Both targets need the configuration types so the app can decode installed widgets.
+struct ChooseRoomsPage: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource = "Hue Rooms"
+    @Parameter(title: "Page", default: 1) var number: Int
+    @Parameter(title: "Rooms", description: "Leave empty to show the selected page.",
+               size: [.systemMedium: .init(min: 0, max: 2), .systemLarge: .init(min: 0, max: 4)])
+    var rooms: [WidgetRoom]?
+}
+
+struct WidgetRoom: AppEntity {
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Room"
+    static var defaultQuery = WidgetRoomQuery()
+    let id: String
+    let name: String
+    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
+}
+
+struct WidgetRoomQuery: EntityQuery {
+    func suggestedEntities() async throws -> [WidgetRoom] {
+        guard let pairing = try Vault.read(), let state = Vault.cachedRooms(for: pairing) else { return [] }
+        return state.rooms.map { WidgetRoom(id: $0.id, name: $0.name) }
+    }
+
+    func entities(for identifiers: [String]) async throws -> [WidgetRoom] {
+        let available = try await suggestedEntities()
+        return identifiers.compactMap { id in available.first { $0.id == id } }
     }
 }
 

@@ -9,11 +9,10 @@ struct WidgetRender {
     @MainActor
     static func main() {
         _ = NSApplication.shared
-        // Evaluate the actual gallery configurations before rendering any cards.
         // Rendering RoomBoardView alone bypasses WidgetKit metadata validation.
-        _ = HomeRooms().body
-        _ = PagedRooms().body
-        print("Home and Pages widget configurations constructed")
+        _ = HueRoomsWidget().body
+        precondition(HueWidgetIdentity.kind == "HueRoomBoardPages")
+        print("Hue Rooms widget configuration constructed")
         let now = Date.now
         precondition(BoardRequest.isFresh(now, after: .distantPast, now: now))
         precondition(!BoardRequest.isFresh(now, after: now, now: now))
@@ -26,7 +25,19 @@ struct WidgetRender {
         precondition(page.rows == Array(PreviewRooms.all.suffix(2)))
         precondition(RoomBoard([], size: .zero, capacity: 4).notice != nil)
         precondition(RoomBoard(PreviewRooms.all, size: .zero, capacity: 4, page: 2).notice != nil)
-        print("Board state, paging and command checks passed")
+        let all = PreviewRooms.all
+        let first = RoomBoard(all, size: .zero, capacity: 2)
+        precondition(first.rows == Array(all.prefix(2)))
+        let picks = ["d", "missing", "d", "a", "c", "b"]
+        let chosen = RoomBoard(all, size: .zero, capacity: 2, page: 2, selectedIDs: picks)
+        precondition(chosen.rows == [all[3], all[0]])
+        let large = RoomBoard(all, size: .zero, capacity: 4, selectedIDs: picks)
+        precondition(large.rows == [all[3], all[0], all[2], all[1]])
+        let deleted = RoomBoard(all, size: .zero, capacity: 2, selectedIDs: ["missing"])
+        precondition(deleted.rows.isEmpty && deleted.notice?.contains("Edit Widget") == true)
+        let setup = RoomBoard([], size: .zero, capacity: 2, selectedIDs: picks, notice: "Pair")
+        precondition(setup.notice == "Pair")
+        print("Board state, room selection, paging and command checks passed")
         for count in [2, 4] {
             let size = CGSize(width: 344, height: count == 2 ? 160 : 344)
             let rooms = Array(PreviewRooms.all.prefix(count))

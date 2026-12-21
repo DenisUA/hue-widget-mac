@@ -4,8 +4,6 @@ import OSLog
 import SwiftUI
 import WidgetKit
 
-// The primary widget has no configuration intent. Its first entry can be
-// produced entirely from the confirmed state published by the menu bar app.
 struct RoomBoard: TimelineEntry, Sendable {
     let date: Date
     let rows: [Room]
@@ -13,16 +11,31 @@ struct RoomBoard: TimelineEntry, Sendable {
     let notice: String?
     let saved: Bool
 
-    init(_ rooms: [Room], size: CGSize, capacity: Int, page: Int = 1,
+    init(_ rooms: [Room], size: CGSize, capacity: Int, page: Int = 1, selectedIDs: [String] = [],
          notice: String? = nil, saved: Bool = false, date: Date = .now) {
         self.date = date
         width = size.width
         self.saved = saved
-        let offset = (min(1000, max(1, page)) - 1) * capacity
-        rows = Array(rooms.dropFirst(offset).prefix(capacity))
-        self.notice = rows.isEmpty
-            ? (notice ?? (rooms.isEmpty ? "No rooms found in Hue." : "No rooms on this page. Choose another page."))
-            : nil
+        if selectedIDs.isEmpty {
+            let offset = (min(1000, max(1, page)) - 1) * capacity
+            rows = Array(rooms.dropFirst(offset).prefix(capacity))
+        } else {
+            // Use current room data in picker order, never an old name or light group.
+            var seen = Set<String>()
+            let selected = selectedIDs.filter { seen.insert($0).inserted }
+            rows = Array(selected.compactMap { id in rooms.first { $0.id == id } }.prefix(capacity))
+        }
+        if !rows.isEmpty {
+            self.notice = nil
+        } else if let notice {
+            self.notice = notice
+        } else if rooms.isEmpty {
+            self.notice = "No rooms found in Hue."
+        } else {
+            self.notice = selectedIDs.isEmpty
+                ? "No rooms on this page. Choose another page in Edit Widget."
+                : "Selected rooms are unavailable. Choose rooms in Edit Widget."
+        }
     }
 }
 
@@ -30,15 +43,18 @@ struct BoardRequest: Sendable {
     let size: CGSize
     let capacity: Int
     let page: Int
+    let selectedIDs: [String]
 
-    init(_ context: TimelineProviderContext, page: Int = 1) {
+    init(_ context: TimelineProviderContext, configuration: ChooseRoomsPage? = nil) {
         size = context.displaySize
         capacity = context.family == .systemLarge ? 4 : 2
-        self.page = page
+        page = configuration?.number ?? 1
+        selectedIDs = configuration?.rooms?.map(\.id) ?? []
     }
 
     func board(_ rooms: [Room] = [], message: String? = nil, saved: Bool = false) -> RoomBoard {
-        RoomBoard(rooms, size: size, capacity: capacity, page: page, notice: message, saved: saved)
+        RoomBoard(rooms, size: size, capacity: capacity, page: page,
+                  selectedIDs: selectedIDs, notice: message, saved: saved)
     }
 
     var demo: RoomBoard { RoomBoard(PreviewRooms.all, size: size, capacity: capacity) }
@@ -103,37 +119,16 @@ struct BoardRequest: Sendable {
     }
 }
 
-struct HomeProvider: TimelineProvider {
-    func placeholder(in context: Context) -> RoomBoard { BoardRequest(context).demo }
-
-    func getSnapshot(in context: Context, completion: @escaping (RoomBoard) -> Void) {
-        let request = BoardRequest(context)
-        completion(context.isPreview ? request.demo : request.snapshot())
-    }
-
-    func getTimeline(in context: Context, completion: @escaping (Timeline<RoomBoard>) -> Void) {
-        let request = BoardRequest(context)
-        Task { completion(await request.timeline()) }
-    }
-}
-
-// Separate registration keeps the default widget independent of intent
-// configuration while still allowing several independently configured pages.
-struct ChooseRoomsPage: WidgetConfigurationIntent {
-    static var title: LocalizedStringResource = "Room page"
-    @Parameter(title: "Page", default: 1) var number: Int
-}
-
 struct PageProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> RoomBoard { BoardRequest(context).demo }
 
     func snapshot(for configuration: ChooseRoomsPage, in context: Context) async -> RoomBoard {
-        let request = BoardRequest(context, page: configuration.number)
+        let request = BoardRequest(context, configuration: configuration)
         return context.isPreview ? request.demo : request.snapshot()
     }
 
     func timeline(for configuration: ChooseRoomsPage, in context: Context) async -> Timeline<RoomBoard> {
-        await BoardRequest(context, page: configuration.number).timeline()
+        await BoardRequest(context, configuration: configuration).timeline()
     }
 }
 
@@ -332,37 +327,18 @@ struct RoomBoardHost: View {
     }
 }
 
-struct HomeRooms: Widget {
-    var body: some WidgetConfiguration {
-        StaticConfiguration(kind: HueWidgetIdentity.kind, provider: HomeProvider()) { board in
-            RoomBoardHost(board: board)
-        }
-        // Interpolated Text here triggered a WidgetKit assertion on macOS 26.
-        .configurationDisplayName("Hue Rooms · Home")
-        .description("Control the first two or four rooms on your Hue Bridge.")
-        .supportedFamilies([.systemMedium, .systemLarge])
-        .contentMarginsDisabled()
-    }
-}
-
-struct PagedRooms: Widget {
-    var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: HueWidgetIdentity.pages, intent: ChooseRoomsPage.self, provider: PageProvider()) { board in
-            RoomBoardHost(board: board)
-        }
-        .configurationDisplayName("Hue Rooms · Pages")
-        .description("Choose a page of rooms using Edit Widget.")
-        .supportedFamilies([.systemMedium, .systemLarge])
-        .contentMarginsDisabled()
-    }
-}
-
 #if !HUE_RENDER_CHECK
 @main
-struct HueBoards: WidgetBundle {
-    var body: some Widget {
-        HomeRooms()
-        PagedRooms()
+#endif
+struct HueRoomsWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: HueWidgetIdentity.kind, intent: ChooseRoomsPage.self, provider: PageProvider()) { board in
+            RoomBoardHost(board: board)
+        }
+        // Keep the gallery title literal. Interpolated Text crashed WidgetKit on macOS 26.
+        .configurationDisplayName("Hue Rooms")
+        .description("Show a page of rooms or pick individual rooms in Edit Widget.")
+        .supportedFamilies([.systemMedium, .systemLarge])
+        .contentMarginsDisabled()
     }
 }
-#endif

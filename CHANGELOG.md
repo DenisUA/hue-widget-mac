@@ -1,5 +1,11 @@
 # Changes
 
+## 0.3.0 - One configurable widget
+
+- Combine Home and Pages into **Hue Rooms**, available in Medium and Large. Re-add former Home widgets once. Pages retains its identifier.
+- Pick rooms in **Edit Widget** or leave the list empty for automatic paging. The picker uses the last synced rooms and makes no network requests.
+- Use the same widget identity for gallery registration, refresh requests and installed widget counts.
+
 ## 0.2.1 - Widget startup
 
 - Use a fixed gallery name, **Hue Rooms · Home**, to avoid a WidgetKit assertion when constructing the interpolated name on macOS 26.
