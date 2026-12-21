@@ -20,6 +20,8 @@ The installer runs xcodebuild with automatic provisioning, verifies the signed b
 
 Alternatively, open HueWidget.xcodeproj. Set the project build setting HUE_ID to your own unique reverse-DNS identifier. Select the same signing team under Signing & Capabilities for both HueWidget and HueRooms. Keep the bundle IDs based on HUE_ID so both targets share the same keychain group. Run the HueWidget scheme on My Mac. If signing fails, check the account, profiles and keychain entitlement in both targets.
 
+**Migrating from a Personal Team build:** the default Xcode bundle identifier for App Store distribution is now `me.fasterthanlight.huewidget` (FTL). Use your own HUE_ID for independent development. A change of bundle ID or signing team requires pairing again and replacing old widgets. The local install script continues to use its own team-specific identifier.
+
 ## Pair and add the widget
 
 1. Allow Local Network access when macOS asks. Settings opens automatically on first launch. Right-click the bulb to reopen it.
@@ -47,7 +49,7 @@ Click the bulb to refresh after connecting. If the panel works and the widget st
 - Since 0.3.3 the shared HueWidget Xcode scheme refreshes the signed Debug widget after a new build, before the app launches. It compares the signed build fingerprint, stops old HueRooms processes by exact executable path and re-registers the extension. The installer also refreshes its installed app. The script does not delete widget layouts, caches or pairing.
 - If Widget Status reports an old extension version, close Edit Widgets and run `bash refresh-widget.sh` for the default Xcode bundle ID, or `bash refresh-widget.sh /path/to/HueWidget.app` for another signed build. It rejects ambiguous registrations. The current user's notification and widget hosts restart briefly on a refresh.
 - For debugging, run `log stream --style compact --predicate 'subsystem == "HueWidget"'`. Board and Gallery messages include the running version; Control messages report acknowledged or failed commands without exposing Hue credentials. TCP resets during idle connection closure may be logged by macOS even when subsequent requests succeed.
-- If the gallery still shows the old name after rebuilding and running the HueWidget scheme, check for multiple registered extension copies: `pluginkit -m -A -D -v -i com.github.denisua.HueWidget.rooms` (substitute your own bundle identifier if changed). Quit/delete obsolete app copies only after identifying their paths.
+- If the gallery still shows the old name after rebuilding and running the HueWidget scheme, check for multiple registered extension copies: `pluginkit -m -A -D -v -i me.fasterthanlight.huewidget.rooms` (substitute your own bundle identifier if changed). Quit/delete obsolete app copies only after identifying their paths.
 - To remove, disable launch at login, forget the bridge, remove the widget, quit and delete ~/Applications/HueWidget.app.
 
 ## Development checks

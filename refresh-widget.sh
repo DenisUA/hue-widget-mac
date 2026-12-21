@@ -33,7 +33,7 @@ if [[ $# -eq 1 ]]; then
     app="$1"
     path="$app/Contents/PlugIns/HueRooms.appex"
 else
-    id=com.github.denisua.HueWidget.rooms
+    id=me.fasterthanlight.huewidget.rooms
     path=$(pluginkit -m -A -D -vv -i "$id" | sed -n 's/^[[:space:]]*Path = //p')
     if [[ -z "$path" || "$path" == *$'\n'* || "$path" != */HueWidget.app/Contents/PlugIns/HueRooms.appex ]]; then
         echo "Expected one registered HueRooms extension. Specify the built HueWidget.app." >&2

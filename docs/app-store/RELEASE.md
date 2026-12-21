@@ -19,7 +19,7 @@ Current release candidate: 1.0.0 (build 13), not yet signed or tested. This chec
 - [x] Public support email selected: hobbies.glides-2z@icloud.com.
 - [ ] Confirm seller name, copyright holder and any legally required support address/phone; verify support contact information and privacy policy link without GitHub sign-in.
 - [ ] Choose free or paid and distribution territories. If paid, complete applicable commercial agreements, banking and tax forms. Confirm EU DSA trader status; if applicable provide verified contact details. Do not commit these details without explicit permission.
-- [ ] Create the macOS app record with bundle ID com.github.denisua.HueWidget, SKU hue-widget-mac and English (U.S.). Register the extension ID and shared Keychain access group under the paid team. Check if development identifiers can be used under that team; do not casually change IDs.
+- [ ] Create the macOS app record with bundle ID me.fasterthanlight.huewidget, SKU hue-widget-mac and English (U.S.). Register the extension ID and shared Keychain access group under the paid team. The production ID is now used by default in Xcode; the local install script keeps a separate development ID. Confirm actual registration of both app and extension in the FTL team before upload.
 - [ ] Complete age-rating questionnaire, content rights questions, app privacy declaration and export-compliance questionnaire.
 
 ## Engineering gates (maintainer)

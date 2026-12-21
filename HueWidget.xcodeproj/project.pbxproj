@@ -282,7 +282,7 @@
 		000000000000000000000029 = {
 			isa = "XCBuildConfiguration";
 			buildSettings = {
-				HUE_ID = "com.github.denisua.HueWidget";
+				HUE_ID = "me.fasterthanlight.huewidget";
 				SDKROOT = "macosx";
 				MACOSX_DEPLOYMENT_TARGET = "14.0";
 				SWIFT_VERSION = "5.0";
@@ -297,7 +297,7 @@
 		00000000000000000000002A = {
 			isa = "XCBuildConfiguration";
 			buildSettings = {
-				HUE_ID = "com.github.denisua.HueWidget";
+				HUE_ID = "me.fasterthanlight.huewidget";
 				SDKROOT = "macosx";
 				MACOSX_DEPLOYMENT_TARGET = "14.0";
 				SWIFT_VERSION = "5.0";

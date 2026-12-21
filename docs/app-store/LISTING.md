@@ -12,8 +12,8 @@ Copy-ready metadata for the first public release. Based on the 1.0.0 release can
 | Secondary category | Lifestyle (optional) |
 | Public version candidate | 1.0.0 (build 13) |
 | SKU | hue-widget-mac |
-| Bundle ID | com.github.denisua.HueWidget |
-| Widget extension ID | com.github.denisua.HueWidget.rooms |
+| Bundle ID | me.fasterthanlight.huewidget |
+| Widget extension ID | me.fasterthanlight.huewidget.rooms |
 | Minimum macOS | 14.0 (deployment target; verify on supported releases) |
 | Price | Free proposed, pending owner confirmation |
 | Release | Manual after approval |
